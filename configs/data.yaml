@@ -1,0 +1,32 @@
+seed: 42
+
+paths:
+  project_root: /root/egomind
+  ego4d_video_dir: /mnt/data_oss/raw_data/Ego4d/v2/full_scale
+  ego4d_annotations_dir: /mnt/data_oss/raw_data/Ego4d/v2/annotations
+  egotom_dir: /root/EgoToM/egotom
+  egotom_paper_dir: /root/EgoToM/egotom_paper
+  ffmpeg: /root/egomind/bin/ffmpeg
+  ffprobe: /root/egomind/bin/ffprobe
+
+video:
+  # EyeWO-style streaming clip: full EgoToM [clip_start, query], not last-30s.
+  stream_fps: 2.0
+  stream_filename: stream_2fps.mp4
+  # Legacy EgoToM last30sec ablation (pilot_v0 only).
+  window_sec: 30.0
+  strict_trim_sec: 2.0
+  height: 480
+  crf: 23
+  preset: veryfast
+  # Extra safety so the last encoded frame cannot overshoot query moment.
+  end_epsilon_sec: 0.04
+
+prefixes:
+  - {name: prefix_05s, duration: 5.0, rel_end: -25.0}
+  - {name: prefix_10s, duration: 10.0, rel_end: -20.0}
+  - {name: prefix_15s, duration: 15.0, rel_end: -15.0}
+  - {name: prefix_20s, duration: 20.0, rel_end: -10.0}
+  - {name: prefix_25s, duration: 25.0, rel_end: -5.0}
+  - {name: prefix_28s, duration: 28.0, rel_end: -2.0}
+  - {name: prefix_30s, duration: 30.0, rel_end: 0.0}

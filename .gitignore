@@ -1,0 +1,37 @@
+# environments and local binaries
+.venv/
+.venv-vlm/
+bin/
+third_party/
+logs/
+environment_report.md
+
+# papers we do not redistribute
+ref/
+
+# generated / local media
+data/videos/
+data/*.jsonl
+data/*.json
+!data/.gitkeep
+results/
+*.mp4
+
+# latex build junk
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.fls
+paper/*.fdb_latexmk
+paper/*.blg
+paper/*.brf
+paper/*.bbl
+paper/*.synctex.gz
+
+# python / secrets
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.env
+*.lock

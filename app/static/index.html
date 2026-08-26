@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EgoMind 流式 Benchmark</title>
+  <style>
+    :root {
+      --bg: #121417;
+      --panel: #1c2026;
+      --line: #2c333c;
+      --text: #e8eaed;
+      --muted: #9aa3ad;
+      --accent: #6ea8fe;
+      --d: #8ab4f8;
+      --e: #81c995;
+      --p: #fdd663;
+      --c: #f28b82;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+    button, select, textarea { font: inherit; }
+    .layout { display: grid; grid-template-columns: 260px 1fr 380px; height: 100vh; }
+    .side, .right, .main { min-height: 0; overflow: auto; }
+    .side { border-right: 1px solid var(--line); background: var(--panel); padding: 12px; }
+    .right { border-left: 1px solid var(--line); background: var(--panel); padding: 12px; }
+    .main { padding: 12px 16px 24px; }
+    h1 { font-size: 15px; margin: 0 0 10px; font-weight: 650; }
+    h2 { font-size: 13px; margin: 16px 0 8px; color: var(--muted); font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+    .item { width: 100%; text-align: left; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 6px; padding: 8px; cursor: pointer; margin-bottom: 4px; }
+    .item:hover, .item.active { background: #262c34; border-color: var(--line); }
+    .item .id { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .item .goal { color: var(--muted); display: block; margin-top: 2px; }
+    video { width: 100%; max-height: 380px; background: #000; border-radius: 8px; }
+    .clock { display: flex; gap: 16px; margin: 8px 0 12px; color: var(--muted); font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+    .clock b { color: var(--text); font-weight: 600; }
+    .asking { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #161a1f; }
+    .asking .q { font-weight: 650; margin-bottom: 6px; }
+    .choice { padding: 4px 0; color: var(--muted); }
+    .choice.gold { color: var(--e); }
+    .timeline { position: relative; height: 72px; margin: 18px 8px 8px; }
+    .bar { position: absolute; left: 0; right: 0; top: 28px; height: 3px; background: #3a424c; }
+    .playhead { position: absolute; top: 12px; width: 2px; height: 40px; background: #fff; z-index: 3; }
+    .qline { position: absolute; top: 8px; width: 2px; height: 48px; background: #fff; opacity: .25; }
+    .band { position: absolute; top: 24px; height: 11px; opacity: .35; border-radius: 2px; }
+    .mark { position: absolute; top: 4px; transform: translateX(-50%); cursor: pointer; text-align: center; z-index: 2; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; margin: 0 auto 4px; }
+    .dot.descriptive { background: var(--d); }
+    .dot.explanatory { background: var(--e); }
+    .dot.predictive { background: var(--p); }
+    .dot.counterfactual { background: var(--c); }
+    .dot.active { outline: 2px solid #fff; }
+    .mark span { display: block; font-size: 10px; color: var(--muted); white-space: nowrap; }
+    .pill { display: inline-block; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); margin-right: 6px; }
+    .qa { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+    .qa .meta { color: var(--muted); font-size: 12px; }
+    textarea { width: 100%; min-height: 70px; background: #121417; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+    .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+    .save { background: var(--accent); color: #111; border: 0; border-radius: 6px; padding: 8px 12px; cursor: pointer; font-weight: 650; }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+    .warn { color: var(--c); }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <h1>EgoMind 流式 16 clip</h1>
+    <p class="hint">全 clip 视频流（约 2–4 分钟），不是最后 30 秒。</p>
+    <div id="list"></div>
+  </aside>
+  <section class="main">
+    <div id="title"></div>
+    <video id="player" controls playsinline></video>
+    <div class="clock">
+      <div>流时间 <b id="tVideo">00.0s</b></div>
+      <div>相对 query <b id="tRel">—</b></div>
+      <div>原视频 <b id="tAbs">—</b></div>
+    </div>
+    <div class="timeline" id="timeline">
+      <div class="bar"></div>
+      <div class="qline" id="qline" title="query moment"></div>
+      <div class="playhead" id="playhead"></div>
+    </div>
+    <div class="asking" id="asking"></div>
+    <h2>本 clip 上的 D / E / P / C</h2>
+    <div id="grouped"></div>
+  </section>
+  <aside class="right">
+    <h2>当前问题</h2>
+    <div id="modelState"></div>
+    <h2>备注</h2>
+    <textarea id="notes" placeholder="备注（可选）"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="save" id="saveBtn" type="button">保存备注</button>
+      <span class="hint" id="saveMsg"></span>
+    </div>
+    <p class="hint">圆点 = 提问时刻（ask_time）。色带 = 相关证据区间。到 query 才允许看未来的 P/C 答案，视频本身在 query 结束。1–5 跳到各题提问点，n/p 换样本。</p>
+  </aside>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const TYPE_COLOR = {descriptive:"var(--d)", explanatory:"var(--e)", predictive:"var(--p)", counterfactual:"var(--c)"};
+const TYPE_LABEL = {descriptive:"D 看见", explanatory:"E 解释", predictive:"P 预测", counterfactual:"C 反事实"};
+let samples = [];
+let current = null;
+let activeQ = null;
+
+function fmt(sec) { return Math.max(0, sec).toFixed(1) + "s"; }
+function letter(i) { return i == null ? "—" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i]; }
+
+async function loadList() {
+  const r = await fetch("/api/samples");
+  samples = (await r.json()).samples;
+  $("list").innerHTML = samples.map((s, i) => `
+    <button class="item" data-i="${i}">
+      <span class="id">${String(s.index).padStart(2,"0")} ${s.short}</span>
+      <span class="goal">${s.in_paper_subset ? "paper · " : ""}${Math.round(s.clip_duration)}s · ${s.n_questions} 题 · ${s.gt_goal}</span>
+    </button>`).join("");
+  $("list").onclick = (e) => {
+    const b = e.target.closest(".item");
+    if (!b) return;
+    openSample(samples[Number(b.dataset.i)].cuid);
+  };
+  if (samples[0]) openSample(samples[0].cuid);
+}
+
+async function openSample(cuid) {
+  const r = await fetch("/api/sample?cuid=" + encodeURIComponent(cuid));
+  current = await r.json();
+  [...document.querySelectorAll(".item")].forEach((el, i) => {
+    el.classList.toggle("active", samples[i].cuid === cuid);
+  });
+  const proto = current.has_stream ? "全 clip 2fps 流" : "尚未切流，暂用 last30sec 对照片";
+  $("title").innerHTML = `<h1>${current.short} · ${current.gt_goal}</h1>
+    <div class="hint ${current.has_stream ? "" : "warn"}">${proto}　·　clip ${fmt(current.duration)}　·　原视频 query @ ${Number(current.query_time).toFixed(1)}s</div>
+    <div class="hint">GT belief: ${current.gt_belief}</div>`;
+  const p = $("player");
+  p.src = current.video;
+  p.load();
+  drawTimeline();
+  renderGrouped();
+  $("notes").value = current.human_notes || "";
+  $("saveMsg").textContent = current.human_saved_at ? ("上次保存 " + current.human_saved_at) : "";
+  updateClock(0);
+}
+
+function drawTimeline() {
+  const tl = $("timeline");
+  tl.querySelectorAll(".mark,.band").forEach((n) => n.remove());
+  const dur = current.duration;
+  $("qline").style.left = "100%";
+  current.questions.forEach((q) => {
+    (q.relevant_intervals || []).forEach((iv) => {
+      const band = document.createElement("div");
+      band.className = "band";
+      band.style.left = (iv[0] / dur * 100) + "%";
+      band.style.width = ((iv[1] - iv[0]) / dur * 100) + "%";
+      band.style.background = TYPE_COLOR[q.task_type] || "#888";
+      band.title = TYPE_LABEL[q.task_type] + " 相关区间";
+      tl.appendChild(band);
+    });
+    const d = document.createElement("div");
+    d.className = "mark";
+    d.style.left = (q.ask_time / dur * 100) + "%";
+    d.innerHTML = `<div class="dot ${q.task_type}"></div><span>${TYPE_LABEL[q.task_type] || q.task_type}</span>`;
+    d.title = "提问 " + q.question;
+    d.onclick = () => { $("player").currentTime = Math.max(0, q.ask_time); $("player").pause(); };
+    tl.appendChild(d);
+  });
+}
+
+function questionAt(t) {
+  let hit = current.questions[0] || null;
+  for (const q of current.questions) {
+    if (t + 0.05 >= q.ask_time) hit = q;
+  }
+  return hit;
+}
+
+function updateClock(t) {
+  if (!current) return;
+  const rel = t - current.duration;
+  $("tVideo").textContent = fmt(t);
+  $("tRel").textContent = rel >= -0.05 ? "query moment" : ("tq" + rel.toFixed(0) + "s");
+  $("tAbs").textContent = (current.clip_start_time + t).toFixed(1) + "s";
+  $("playhead").style.left = Math.min(100, Math.max(0, t / current.duration * 100)) + "%";
+  const q = questionAt(t);
+  activeQ = q;
+  const dots = [...document.querySelectorAll(".mark .dot")];
+  dots.forEach((d, i) => d.classList.toggle("active", current.questions[i] === q));
+  renderAsking(q, t);
+}
+
+function inRelevant(q, t) {
+  return (q.relevant_intervals || []).some((iv) => t >= iv[0] - 0.05 && t <= iv[1] + 0.05);
+}
+
+function renderAsking(q, t) {
+  if (!q) {
+    $("asking").innerHTML = `<div class="hint">这条 clip 还没有打包 D/E/P/C 题。</div>`;
+    $("modelState").innerHTML = "";
+    return;
+  }
+  const asked = t + 0.05 >= q.ask_time;
+  const can = t + 0.05 >= q.earliest_answerable;
+  const rel = inRelevant(q, t);
+  const choices = q.choices.map((c, i) => `<div class="choice ${i===q.gold_index?"gold":""}">${letter(i)}. ${c}</div>`).join("");
+  $("asking").innerHTML = `
+    <div class="q">${TYPE_LABEL[q.task_type] || q.task_type} · ${q.subtype}</div>
+    <div class="hint">${q.research_question}　·　${q.draft ? "草稿" : "EgoToM GT"}</div>
+    <div class="hint">提问 @ ${fmt(q.ask_time)}　·　最早可答 @ ${fmt(q.earliest_answerable)}　·　当前 ${asked ? (can ? (rel ? "落在相关区间" : "已过提问，不在证据带") : "应 WAIT") : "问题尚未注入"}</div>
+    <div style="margin-top:6px">${q.question}</div>
+    ${choices}`;
+  $("modelState").innerHTML = `
+    <div><span class="pill">${TYPE_LABEL[q.task_type]}</span>
+         <span class="pill">${q.cognitive_model}</span>
+         <span class="pill">GT ${q.gold_letter}</span></div>
+    <p class="hint">协议：ask 之后、earliest_answerable 之前输出 WAIT；进入色带后才 COMMIT。</p>
+    <p>${q.question}</p>`;
+}
+
+function renderGrouped() {
+  $("grouped").innerHTML = current.questions.map((q) => `
+    <div class="qa">
+      <div><b>${TYPE_LABEL[q.task_type] || q.task_type}</b>
+        <span class="meta"> ${q.subtype} · ask ${fmt(q.ask_time)} · 可答 ${fmt(q.earliest_answerable)} · GT ${q.gold_letter}</span></div>
+      <div>${q.question}</div>
+      ${q.choices.map((c,i)=>`<div class="choice ${i===q.gold_index?"gold":""}">${letter(i)}. ${c}</div>`).join("")}
+    </div>`).join("") || `<div class="hint">先运行 scripts/build_streaming_qa.py 与 pack_streaming_benchmark.py</div>`;
+}
+
+$("player").addEventListener("timeupdate", () => updateClock($("player").currentTime));
+$("player").addEventListener("seeked", () => updateClock($("player").currentTime));
+
+$("saveBtn").onclick = async () => {
+  if (!current) return;
+  $("saveBtn").disabled = true;
+  const r = await fetch("/api/annotate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cuid: current.cuid, notes: $("notes").value, prefix_labels: [] }),
+  });
+  const j = await r.json();
+  $("saveBtn").disabled = false;
+  $("saveMsg").textContent = j.ok ? ("已保存 " + j.saved_at) : "保存失败";
+};
+
+document.addEventListener("keydown", (e) => {
+  if (!current) return;
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  const idx = samples.findIndex((s) => s.cuid === current.cuid);
+  if (e.key === "n" && idx < samples.length - 1) openSample(samples[idx+1].cuid);
+  if (e.key === "p" && idx > 0) openSample(samples[idx-1].cuid);
+  if (e.key >= "1" && e.key <= "9") {
+    const q = current.questions[Number(e.key)-1];
+    if (q) { $("player").currentTime = Math.max(0, q.ask_time); $("player").pause(); }
+  }
+});
+
+loadList();
+</script>
+</body>
+</html>

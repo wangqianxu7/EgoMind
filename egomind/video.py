@@ -85,26 +85,5 @@ def crop_segment(
             tmp.unlink(missing_ok=True)
 
 
-def prefix_from_context(
-    ffmpeg: str | Path,
-    context_path: Path,
-    dst: Path,
-    duration: float,
-    height: int = 480,
-    crf: int = 23,
-    preset: str = "veryfast",
-) -> None:
-    crop_segment(
-        ffmpeg=ffmpeg,
-        src=context_path,
-        dst=dst,
-        start=0.0,
-        duration=duration,
-        height=height,
-        crf=crf,
-        preset=preset,
-    )
-
-
 def video_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
     return cfg["video"]

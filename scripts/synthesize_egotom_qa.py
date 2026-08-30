@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-ROOT = Path("/root/egomind")
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from egomind.egotom_parse import (
@@ -117,7 +117,7 @@ def synthesize_one(client, clip: dict) -> dict:
     alt_actions = simplified
 
     checks = {
-        "transition_window": transition_window_ok(t_rel),
+        "transition_window": transition_window_ok(t_rel, float(clip["clip_duration"])),
         "goal_n_alts": len(alt_goals),
         "goal_length": length_ok(s1["gt_goal"], alt_goals[:2] if len(alt_goals) >= 2 else alt_goals),
         "belief_length": length_ok(s1["gt_belief"], alt_beliefs),

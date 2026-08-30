@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-ROOT = Path("/root/egomind")
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from egomind.egotom_parse import (
@@ -57,8 +57,8 @@ def test_clip_filter() -> None:
     stats2 = clip_stats(bad)
     ok2, reason2 = passes_egotom_clip_filter(300.0, stats2)
     assert not ok2 and reason2 == "uncertain"
-    assert transition_window_ok(180.0)
-    assert not transition_window_ok(60.0)
+    assert transition_window_ok(180.0, 300.0)
+    assert not transition_window_ok(60.0, 300.0)
 
 
 if __name__ == "__main__":

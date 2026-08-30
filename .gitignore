@@ -4,7 +4,6 @@
 bin/
 third_party/
 logs/
-environment_report.md
 
 # papers we do not redistribute
 ref/

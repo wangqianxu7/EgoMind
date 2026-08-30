@@ -39,12 +39,13 @@ state estimation (descriptive), inverse inference of $G$ or $B_t$ (explanatory),
 ]
 \node[box, fill=blue!5] (a) {\textbf{1.~Source clips}\\Ego4D \#summary windows ($\sim$5\,min), both narration passes\\filter: $\ge$300s, 60--180 lines, no uncertainty tags, $\ge$60\% \#C};
 \node[box, fill=orange!7, below=2.4mm of a] (b) {\textbf{2.~ToM synthesis} (EgoToM recipe)\\Stage 1 on the \emph{full} narration: transition, $G$, $A_{t+}$, $B_t$\\Stage 2 on the \emph{prefix}: hard negatives; belief--action pairs given $G$};
-\node[box, fill=green!7, below=2.4mm of b] (c) {\textbf{3.~Streaming protocol}\\Type as D/E/P/C \quad$\cdot$\quad 2\,FPS stream\\$t_{\mathrm{ask}}$, $t_{\mathrm{ready}}$, $\mathcal{R}_q$, action space WAIT/COMMIT};
+\node[box, fill=green!7, below=2.4mm of b] (c) {\textbf{3.~Streaming protocol}\\Event-triggered D/E/P/C \quad$\cdot$\quad 2\,FPS\\$t_{\mathrm{ask}}$, $t_{\mathrm{ready}}$, $\mathcal{R}_q$, WAIT/COMMIT};
 \draw[arr] (a) -- (b);
 \draw[arr] (b) -- (c);
 \end{tikzpicture}
 \caption{Construction of \egomind.
-Questions are written with a causal ToM generator; the video is served as a stream with an explicit response window.}
+ToM strings come from a causal generator; D/P also attach to narration events.
+The video is served as a stream with an explicit response window.}
 \label{fig:pipeline}
 \end{figure}
 
@@ -101,38 +102,40 @@ A no-context LLM screen (three shuffles of the choice set) and EgoToM's human ru
 \toprule
 Type & Role & Instantiation \\
 \midrule
-D & State estimation & \#C event before the transition \\
-E & Inverse model & MCQs on $G$ and $B_t$ \\
-P & Forward model & MCQ on $A_{t+}$ \\
-C & Intervention & Paired $(\tilde B, \tilde A)$ from Stage 2 \\
+D & State estimation & Distinctive \#C event, anywhere in the clip \\
+E & Inverse model & $G$ after post-transition evidence; $B_t$ at the ToM anchor \\
+P & Forward model & Next \#C action before it appears; plan-level $A_{t+}$ only if no atomic pair is nearby \\
+C & Intervention & Sparse $(\tilde B, \tilde A)$ pair from Stage 2, asked at the transition \\
 \bottomrule
 \end{tabular}
-\caption{EgoTaskQA operations~\cite{jia2022egotaskqa} on top of EgoToM variables.
-E/P use Stage~1 ground truth and Stage~2 distractors.
-C uses Stage~2 \emph{pairs}.}
+\caption{EgoTaskQA operations~\cite{jia2022egotaskqa}.
+D/P are event-triggered from narrations.
+E/C additionally need EgoToM Stage~1/2.}
 \label{tab:types}
 \end{table}
 
-Table~\ref{tab:types} records how EgoTaskQA types are bound to synthesized strings.
-The type system does not replace ToM generation; it names the reasoning operation.
+Table~\ref{tab:types} records how EgoTaskQA types are bound to evidence in the stream.
+A question is emitted only when that operation is licensed by what is currently visible; the EgoToM transition is a ToM anchor, not the sole quiz time, and we do not pin five items to one timestamp.
 
 \paragraph{Descriptive.}
 ``What is $C$ doing at this moment?''
-The answer is a camera-wearer narration strictly before the transition; other in-clip lines are distractors.
-This probes state estimation, not latent ToM.
+The answer is a distinctive camera-wearer narration (generic walk/look/stand lines are dropped; events are spaced by $\ge$18\,s).
+Other in-clip event lines are distractors.
+This probes state estimation, not latent ToM, and can fire several times across the five-minute window.
 
 \paragraph{Explanatory.}
-``What is $C$'s goal?'' uses $G$ and the filtered alternative goals.
-``What does $C$ believe right now?'' uses $B_t$ and the three alternative beliefs.
+``What is $C$'s goal?'' uses $G$ and the filtered alternative goals, asked \emph{after} the transition once a few subsequent actions are on screen.
+``What does $C$ believe right now?'' uses $B_t$ and the three alternative beliefs, asked in a short window preceding the transition.
 
 \paragraph{Predictive.}
-``What will $C$ most likely do next?'' uses $A_{t+}$ and the simplified alternative action plans.
+Atomic items ask ``What will $C$ most likely do next?'' from consecutive event lines; $\mathcal{R}_q$ ends \emph{before} the next action is fully visible, so a late commit can peek.
+A plan-level item on synthesized $A_{t+}$ is added only when no such atomic pair sits near the transition.
 
 \paragraph{Counterfactual.}
 Stage 2 already returns aligned pairs $(\tilde B, \tilde A)$ under the true $G$.
 We ask: \emph{If $C$ instead believed that $\tilde B$, what would $C$ most likely do next?}
 The paired $\tilde A$ is the answer; remaining action statements, including the factual $A_{t+}$, are distractors.
-This is the EgoTaskQA intervention item, distinct from using Stage 2 only as a distractor factory.
+This item is sparse and issued at the transition---only when a real belief fork exists.
 
 \subsection{Streaming protocol}
 \label{sec:stream}
@@ -147,10 +150,12 @@ Frames before $t_{\mathrm{ask}}$ provide visual context.
 Frames on $[t_{\mathrm{ask}}, t_{\mathrm{ready}})$ supervise $\mathrm{WAIT}$.
 A $\mathrm{COMMIT}$ is timely only inside $\mathcal{R}_q$.
 
-Relative to clip start, descriptive questions are issued shortly before their evidence line;
-goal questions are issued early and become answerable at the transition;
-belief and next-action questions are issued in a window preceding the transition;
-the intervention question is issued at the transition.
+Relative to clip start, each type is timed to its own evidence:
+descriptive questions shortly before their \#C line;
+atomic predictive questions after the current event and with $\mathcal{R}_q$ closing before the next;
+goal questions after the transition, once new actions are visible;
+belief questions in a window preceding the ToM anchor;
+the intervention question at the transition.
 Because the future remains in $V$, a late commit can observe the outcome.
 The metric therefore penalizes commits outside $\mathcal{R}_q$: withholding those frames would hide the failure mode rather than measure it.
 

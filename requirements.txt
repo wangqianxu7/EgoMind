@@ -1,4 +1,6 @@
-pandas
 pyyaml
 tqdm
 openai
+fastapi
+uvicorn
+pydantic

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Crop full EgoToM clips [clip_start, query] at 2 FPS — EyeWO streaming video, not last-30s."""
+"""Encode Ego4D streams at 2 FPS for EyeWO-style evaluation.
+
+For full-video streams (clip_start=0), encodes the entire 5–20 min mp4.
+Does not crop the future out of the file.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +14,7 @@ from pathlib import Path
 
 from tqdm import tqdm
 
-ROOT = Path("/root/egomind")
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from egomind.config import load_data_config
@@ -32,8 +36,7 @@ def crop_one(payload: dict) -> dict:
     src = Path(sample["source_video"])
     t0 = float(sample["clip_start_time"])
     duration = float(sample["clip_duration"]) - eps
-    out_dir = ROOT / "data" / "videos" / cuid
-    dst = out_dir / filename
+    dst = ROOT / "data" / "videos" / cuid / filename
 
     if not src.exists():
         return {**sample, "stream_ok": False, "error": f"missing {src}"}
@@ -57,8 +60,7 @@ def crop_one(payload: dict) -> dict:
             "source_video": str(src),
             "stream_path": str(dst),
             "clip_start_time": t0,
-            "query_time": sample["query_time"],
-            "target_duration": duration,
+            "clip_duration": duration,
             "stream_duration": probed,
             "fps": fps,
             "stream_ok": True,
@@ -68,15 +70,35 @@ def crop_one(payload: dict) -> dict:
         return {"cuid": cuid, "stream_ok": False, "error": str(exc)}
 
 
+def load_clips(path: Path) -> list[dict]:
+    rows = read_jsonl(path)
+    if path.name == "synth_trials.jsonl":
+        rows = [r for r in rows if r.get("ok") and r.get("source_video")]
+    else:
+        rows = [r for r in rows if r.get("source_video")]
+    return rows
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default=str(ROOT / "configs" / "data.yaml"))
+    parser.add_argument(
+        "--clips",
+        default=str(ROOT / "data" / "synth_trials.jsonl"),
+        help="synth_trials.jsonl (default) or source_clips.jsonl",
+    )
+    parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     cfg = load_data_config(args.config)
     vcfg = video_cfg(cfg)
-    samples = read_jsonl(ROOT / "data" / "selected_samples.jsonl")
+    clips_path = Path(args.clips)
+    if not clips_path.exists():
+        raise SystemExit(f"missing {clips_path}; run synthesize_egotom_qa.py first")
+    samples = load_clips(clips_path)
+    if args.limit > 0:
+        samples = samples[: args.limit]
     payload = {
         "ffmpeg": cfg["paths"]["ffmpeg"],
         "ffprobe": cfg["paths"]["ffprobe"],

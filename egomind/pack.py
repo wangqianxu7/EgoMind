@@ -1,8 +1,27 @@
-"""Pack D/E/P/C questions into EyeWO ESTP-style streaming conversations."""
+"""Pack D/E/P/C questions into EyeWO-style streaming conversations."""
 
 from __future__ import annotations
 
 from typing import Any
+
+COGNITIVE = {
+    "descriptive": {
+        "cognitive_model": "state_estimation",
+        "research_question": "What is visible?",
+    },
+    "explanatory": {
+        "cognitive_model": "inverse_model",
+        "research_question": "What intent produced this behavior?",
+    },
+    "predictive": {
+        "cognitive_model": "forward_model",
+        "research_question": "What will this intent produce next?",
+    },
+    "counterfactual": {
+        "cognitive_model": "intervention_replan",
+        "research_question": "How would actions change if the belief changed?",
+    },
+}
 
 
 def n_frames(t0: float, t1: float, fps: float) -> int:
@@ -28,13 +47,7 @@ def pack_item(sample: dict, question: dict, video_path: str, fps: float) -> dict
                 "learn": False,
             }
         )
-    conversation.append(
-        {
-            "role": "user",
-            "content": question["question"],
-            "time": ask,
-        }
-    )
+    conversation.append({"role": "user", "content": question["question"], "time": ask})
     wait = n_frames(ask, answer_t, fps)
     if wait:
         conversation.append(
@@ -73,7 +86,6 @@ def pack_item(sample: dict, question: dict, video_path: str, fps: float) -> dict
         "item_id": question["qid"],
         "cuid": sample["cuid"],
         "vuid": sample["vuid"],
-        "in_paper_subset": sample.get("in_paper_subset", False),
         "video_path": video_path,
         "fps": fps,
         "duration": duration,
@@ -95,9 +107,6 @@ def pack_item(sample: dict, question: dict, video_path: str, fps: float) -> dict
         "answer": question["answer"],
         "source": question["source"],
         "draft": question["draft"],
-        "prefix_only": bool(question.get("prefix_only", True)),
         "conversation": conversation,
-        "response_clip": [
-            [interval[0], interval[1]] for interval in question["relevant_intervals"]
-        ],
+        "response_clip": [[interval[0], interval[1]] for interval in question["relevant_intervals"]],
     }

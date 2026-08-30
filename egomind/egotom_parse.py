@@ -113,8 +113,21 @@ def length_ok(gt: str, alts: list[str], ratio: float = 1.4) -> bool:
     return True
 
 
-def transition_window_ok(t_rel: float, t_min: float = 150.0, t_max: float = 270.0) -> bool:
-    return t_min <= t_rel <= t_max
+def transition_window_ok(
+    t_rel: float,
+    duration: float | None = None,
+    *,
+    t_min: float = 150.0,
+    t_max: float = 270.0,
+) -> bool:
+    """Transition must sit in the latter half; window scales for long streams."""
+    if duration is None:
+        return t_min <= t_rel <= t_max
+    if t_rel < 0.5 * duration - 1e-6:
+        return False
+    lo = max(t_min, 0.5 * duration)
+    hi = min(t_max if duration <= 300.0 else 0.9 * duration, duration - 30.0)
+    return lo <= t_rel <= hi
 
 
 def pairwise_too_similar(texts: list[str], thresh: float = 0.94) -> bool:

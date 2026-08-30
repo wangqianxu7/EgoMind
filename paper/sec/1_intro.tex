@@ -15,7 +15,9 @@ Existing streaming protocols (continue/respond, just-in-time silence) are typica
 
 We introduce \egomind to close that gap.
 Each item is a five-minute egocentric stream paired with a multiple-choice question, a time at which the question is injected, and intervals in which a response is considered timely.
-Questions are synthesized from Ego4D narrations with EgoToM's multi-stage causal pipeline~\cite{li2025egotom} and organized by EgoTaskQA type~\cite{jia2022egotaskqa}:
+Descriptive and atomic predictive questions attach to distinctive narration events across the clip.
+Explanatory and counterfactual items use EgoToM's multi-stage causal pipeline~\cite{li2025egotom} at a belief-change anchor.
+All four EgoTaskQA types~\cite{jia2022egotaskqa} share the same stream:
 descriptive (what is visible?), explanatory (what goal or belief produced the behavior?), predictive (what will $C$ do next?), and counterfactual (what would $C$ do if the belief were different?).
 The stream itself follows Eyes Wide Open~\cite{zhang2025eyewo}: 2\,FPS video, WAIT until evidence is ready, and COMMIT inside a relevant window.
 

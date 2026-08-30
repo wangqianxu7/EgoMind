@@ -2,26 +2,31 @@
 
 Streaming benchmark for first-person intent reasoning on Ego4D.
 
-Current construction path (Route B / EyeWO-style):
-
-1. Select **whole** local Ego4D mp4s with duration **5–20 min** and EgoToM-style narration density (per pass).
-2. Synthesize Goal / Belief / Action with EgoToM Stage 1–2 on the **full-stream** narrations.
-3. Pack event-triggered D / E / P / C as EyeWO streams (2 FPS from t=0, `ask_time`, relevant intervals, WAIT/COMMIT).
+```text
+select_source_clips.py
+  -> mine_scene_candidates.py --vlm
+  -> generate_qa_candidates.py
+  -> review UI
+  -> pack_streaming_benchmark.py --reviewed-only
+```
 
 ```bash
 export PYTHONPATH=.
-python tests/test_egotom_synth.py
-python tests/test_full_video_streams.py
-python scripts/select_source_clips.py          # default --mode full_video
-# needs QWEN122B_API_KEY and QWEN122B_BASE_URL
-python scripts/synthesize_egotom_qa.py --limit 16
-python scripts/pack_streaming_benchmark.py
-python scripts/build_streams.py --limit 16
+# one-GPU Qwen3-VL labeler (port 8090)
+bash scripts/serve_qwen3vl.sh
+export EGOMIND_VLM_BASE_URL=http://127.0.0.1:8090/v1
+
+python scripts/select_source_clips.py
+python scripts/mine_scene_candidates.py --vlm --limit 50
+# optional: --window-mode sliding  (8s slides; default is EyeWO narration windows)
+python scripts/generate_qa_candidates.py --limit 50
+python scripts/build_streams.py --clips data/source_clips.jsonl --limit 50
 python -m uvicorn app.server:app --host 0.0.0.0 --port 7860
+# after human review
+python scripts/pack_streaming_benchmark.py --reviewed-only
+python scripts/validate_benchmark.py --require-review
 ```
 
-Legacy `#summary` 5 min windows: `python scripts/select_source_clips.py --mode summary`
+Labeler: `/mnt/data_oss/models/Qwen3-VL-32B-Instruct` on a single GPU (`GPU=0` by default; set `GPU=1` if device 0 is busy). Config lives in `configs/data.yaml` under `vlm:`.
 
-Review UI: open `http://127.0.0.1:7860` after port-forwarding 7860.
-
-Edit `configs/data.yaml` for local Ego4D paths and `[min,max]` stream duration.
+Review UI: `http://127.0.0.1:7860`.

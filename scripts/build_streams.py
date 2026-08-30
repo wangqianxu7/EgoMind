@@ -84,8 +84,8 @@ def main() -> None:
     parser.add_argument("--config", default=str(ROOT / "configs" / "data.yaml"))
     parser.add_argument(
         "--clips",
-        default=str(ROOT / "data" / "synth_trials.jsonl"),
-        help="synth_trials.jsonl (default) or source_clips.jsonl",
+        default=str(ROOT / "data" / "source_clips.jsonl"),
+        help="source_clips.jsonl (default) or synth_trials.jsonl",
     )
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--overwrite", action="store_true")
@@ -95,7 +95,7 @@ def main() -> None:
     vcfg = video_cfg(cfg)
     clips_path = Path(args.clips)
     if not clips_path.exists():
-        raise SystemExit(f"missing {clips_path}; run synthesize_egotom_qa.py first")
+        raise SystemExit(f"missing {clips_path}; run select_source_clips.py first")
     samples = load_clips(clips_path)
     if args.limit > 0:
         samples = samples[: args.limit]

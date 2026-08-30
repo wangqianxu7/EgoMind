@@ -24,10 +24,13 @@ def test_streaming_protocol() -> None:
     assert "explanatory" in types or "predictive" in types
     for item in items:
         dur = float(item["duration"])
-        assert dur >= 250, f"{item['cuid']} duration {dur} is not a ~5min summary clip"
-        assert 0 <= item["ask_time"] <= dur + 1e-6
-        assert item["ask_time"] <= item["earliest_answerable"] + 1e-6
-        for a, b in item["relevant_intervals"]:
+        assert dur >= 250, f"{item['cuid']} duration {dur} is too short for a full stream"
+        query = item.get("query_time", item["ask_time"])
+        ready = item.get("earliest_answerable_time", item["earliest_answerable"])
+        assert 0 <= query <= dur + 1e-6
+        assert query <= ready + 1e-6
+        windows = item.get("valid_response_intervals") or item.get("relevant_intervals") or []
+        for a, b in windows:
             assert 0 <= a <= b <= dur + 1.0
         roles = [c["role"] for c in item["conversation"]]
         assert "user" in roles and "assistant" in roles

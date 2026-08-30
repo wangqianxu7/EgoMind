@@ -100,15 +100,6 @@ Simplified sentence 2:
 Simplified sentence 3:
 """
 
-NOCONTEXT = """You are an expert at predicting human behavior. Select the best answer for each question. Answer with your best guess even when there is not enough information. Answer as 'Answer 1:) '.
-
-C is a person.
-
-Question 1: {question}
-
-{choices}
-"""
-
 GOAL_KEYWORDS = [
     "demonstrate",
     "demonstration",

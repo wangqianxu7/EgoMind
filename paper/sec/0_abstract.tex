@@ -1,7 +1,7 @@
 \begin{abstract}
 Intent understanding is a central ingredient of human social intelligence, yet most video benchmarks still treat it as a one-shot quiz at a designer-chosen moment.
 We introduce \textbf{\egomind}, a streaming benchmark for first-person intent reasoning.
-Given an egocentric video stream, an assistant must decide \emph{when} evidence is sufficient and \emph{what} to infer about the camera wearer~$C$: the visible state, the latent goal and belief, the likely next actions, and the actions that would follow a change in belief.
-Questions are synthesized with EgoToM's causal generation recipe on Ego4D narrations, typed with EgoTaskQA's four cognitive operations, and served as Eyes Wide Open-style streams with an explicit WAIT/COMMIT protocol.
+Given a 5--20 minute egocentric stream, an assistant must decide \emph{when} evidence is sufficient and \emph{what} to infer about the camera wearer~$C$: the visible state, the latent goal and belief, the likely next actions, and the actions that would follow a change in belief.
+Scenes are recovered first with a vision--language model and a dimension-aware router; descriptive, explanatory, predictive, and counterfactual questions then receive independent query times, evidence intervals, and valid-response windows, and are served as Eyes Wide Open-style streams with an explicit WAIT/COMMIT protocol.
 By jointly specifying the intent variables and the response window, \egomind measures not only whether a model can read mental states, but whether it can commit at the right time.
 \end{abstract}

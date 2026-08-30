@@ -1,11 +1,11 @@
-"""Review UI for the current EgoMind construction pipeline."""
+"""Review UI for the EgoMind construction pipeline."""
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -20,17 +20,22 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from egomind.config import load_data_config
-from egomind.io import read_jsonl, write_json
-from egomind.video import crop_segment, video_cfg
+from egomind.io import append_jsonl, read_jsonl
+from egomind.qc import run_item_checks
 from egomind.questions import questions_for_clip, select_events
+from egomind.review import append_review, apply_edits, latest_reviews, now_iso
+from egomind.video import crop_segment, video_cfg
 
 APP_DIR = ROOT / "app"
 STATIC_DIR = APP_DIR / "static"
 VIDEO_DIR = ROOT / "data" / "videos"
-CLIPS_PATH = ROOT / "data" / "source_clips.jsonl"
-TRIALS_PATH = ROOT / "data" / "synth_trials.jsonl"
+CLIPS_PATH = Path(os.environ.get("EGOMIND_CLIPS", ROOT / "data" / "source_clips.jsonl"))
+TRIALS_PATH = Path(os.environ.get("EGOMIND_TRIALS", ROOT / "data" / "synth_trials.jsonl"))
+QA_PATH = Path(os.environ.get("EGOMIND_QA", ROOT / "data" / "qa_candidates.jsonl"))
+SCENES_PATH = Path(os.environ.get("EGOMIND_SCENES", ROOT / "data" / "scene_candidates.jsonl"))
 BENCH_PATH = ROOT / "data" / "streaming_benchmark.jsonl"
-REVIEW_PATH = ROOT / "data" / "human_review.json"
+REVIEW_PATH = ROOT / "data" / "human_review.jsonl"
+LEGACY_REVIEW = ROOT / "data" / "human_review.json"
 
 app = FastAPI(title="EgoMind Review")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -40,10 +45,6 @@ _clips: list[dict[str, Any]] = []
 _by_id: dict[str, dict[str, Any]] = {}
 _jobs: dict[str, dict[str, Any]] = {}
 _qcache: dict[str, tuple[str, list]] = {}
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 def _load_json(path: Path, default):
@@ -56,11 +57,32 @@ def _trials() -> dict[str, dict]:
     return {r["cuid"]: r for r in read_jsonl(TRIALS_PATH) if r.get("cuid")}
 
 
-def _bench() -> dict[str, list]:
+def _scenes() -> dict[str, list]:
     out: dict[str, list] = {}
-    for row in read_jsonl(BENCH_PATH):
+    for row in read_jsonl(SCENES_PATH):
         out.setdefault(row["cuid"], []).append(row)
     return out
+
+
+def _qa_by_cuid() -> dict[str, list]:
+    out: dict[str, list] = {}
+    for row in read_jsonl(QA_PATH):
+        out.setdefault(row["cuid"], []).append(row)
+    return out
+
+
+def _legacy_items(cuid: str) -> dict[str, Any]:
+    blob = _load_json(LEGACY_REVIEW, {})
+    rec = blob.get(cuid) or {}
+    items = rec.get("items") if isinstance(rec, dict) else {}
+    return items if isinstance(items, dict) else {}
+
+
+def _reviews_for(cuid: str) -> dict[str, dict]:
+    items = {qid: rec for qid, rec in latest_reviews(REVIEW_PATH).items() if rec.get("cuid") == cuid}
+    if items:
+        return items
+    return _legacy_items(cuid)
 
 
 def _stream_path(cuid: str) -> Path:
@@ -68,29 +90,27 @@ def _stream_path(cuid: str) -> Path:
     return VIDEO_DIR / cuid / cfg["stream_filename"]
 
 
-def _review_items(blob: Any) -> dict[str, Any]:
-    if not isinstance(blob, dict):
-        return {}
-    items = blob.get("items")
-    return items if isinstance(items, dict) else {}
-
-
-def _clip_questions(cuid: str, trial: dict | None) -> list[dict]:
+def _clip_questions(cuid: str, trial: dict | None, scenes: list | None = None) -> list[dict]:
+    stored = _qa_by_cuid().get(cuid)
+    if stored:
+        return [dict(q) for q in stored]
     raw = _by_id[cuid]
     sig = ""
     if trial and trial.get("ok"):
         sig = f"{trial.get('transition_rel_sec')}|{trial.get('gt_goal')}"
+    if scenes:
+        sig += f"|{len(scenes)}"
     cached = _qcache.get(cuid)
     if cached and cached[0] == sig:
         return cached[1]
-    qs = questions_for_clip(raw, trial if trial and trial.get("ok") else None)
+    qs = questions_for_clip(raw, trial if trial and trial.get("ok") else None, scenes)
     _qcache[cuid] = (sig, qs)
     return qs
 
 
-def _q_stats(cuid: str, trial: dict | None, items: dict) -> tuple[int, int]:
-    qs = _clip_questions(cuid, trial)
-    done = sum(1 for q in qs if (items.get(q["qid"]) or {}).get("verdict"))
+def _q_stats(cuid: str, trial: dict | None, items: dict, scenes: list | None = None) -> tuple[int, int]:
+    qs = _clip_questions(cuid, trial, scenes)
+    done = sum(1 for q in qs if (items.get(q.get("qid") or q.get("item_id")) or {}).get("verdict"))
     return len(qs), done
 
 
@@ -98,7 +118,7 @@ def _light(clip: dict) -> dict:
     return {
         "cuid": clip["cuid"],
         "vuid": clip["vuid"],
-        "stream_mode": clip.get("stream_mode", "summary_window"),
+        "stream_mode": clip.get("stream_mode", "full_video"),
         "pass_name": clip["pass_name"],
         "summary_index": clip["summary_index"],
         "clip_start_time": clip["clip_start_time"],
@@ -108,6 +128,7 @@ def _light(clip: dict) -> dict:
         "camera_ratio": round(float(clip["camera_ratio"]), 3),
         "summary_text": clip.get("summary_text") or "",
         "has_video": bool(clip.get("has_video") and clip.get("source_video")),
+        "n_uncertain": clip.get("n_uncertain", 0),
     }
 
 
@@ -125,20 +146,20 @@ def startup() -> None:
 
 @app.get("/")
 def home():
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/meta")
 def meta():
     trials = _trials()
-    review = _load_json(REVIEW_PATH, {})
+    reviews = latest_reviews(REVIEW_PATH)
     encoded = sum(1 for c in _clips if _stream_path(c["cuid"]).exists())
-    n_q_reviewed = 0
-    for blob in review.values():
-        n_q_reviewed += sum(1 for rec in _review_items(blob).values() if rec.get("verdict"))
+    n_q_reviewed = sum(1 for rec in reviews.values() if rec.get("verdict"))
     return {
         "n_clips": len(_clips),
         "n_synth": sum(1 for c in _clips if c["cuid"] in trials and trials[c["cuid"]].get("ok")),
+        "n_qa": sum(len(v) for v in _qa_by_cuid().values()),
+        "n_scenes": sum(len(v) for v in _scenes().values()),
         "n_reviewed": n_q_reviewed,
         "n_encoded": encoded,
     }
@@ -148,23 +169,24 @@ def meta():
 def list_clips(q: str = "", filter: str = "all", offset: int = 0, limit: int = 40):
     qn = q.strip().lower()
     trials = _trials()
-    review = _load_json(REVIEW_PATH, {})
+    scenes = _scenes()
     rows = []
     for c in _clips:
         if qn and qn not in c["cuid"].lower() and qn not in c["summary_text"].lower():
             continue
         cuid = c["cuid"]
         trial = trials.get(cuid)
-        items = _review_items(review.get(cuid))
+        items = _reviews_for(cuid)
         rec = {
             **c,
             "synthesized": bool(trial and trial.get("ok")),
             "auto_ok": bool(trial and trial.get("auto_ok")),
             "encoded": _stream_path(cuid).exists(),
             "gt_goal": (trial or {}).get("gt_goal"),
+            "n_scenes": len(scenes.get(cuid) or []),
         }
         if filter == "unreviewed":
-            n_q, n_done = _q_stats(cuid, trial, items)
+            n_q, n_done = _q_stats(cuid, trial, items, scenes.get(cuid))
             rec["n_q"] = n_q
             rec["n_q_reviewed"] = n_done
             if n_q == 0 or n_done >= n_q:
@@ -177,8 +199,10 @@ def list_clips(q: str = "", filter: str = "all", offset: int = 0, limit: int = 4
     page = rows[offset : offset + limit]
     for rec in page:
         if "n_q" not in rec:
-            items = _review_items(review.get(rec["cuid"]))
-            rec["n_q"], rec["n_q_reviewed"] = _q_stats(rec["cuid"], trials.get(rec["cuid"]), items)
+            items = _reviews_for(rec["cuid"])
+            rec["n_q"], rec["n_q_reviewed"] = _q_stats(
+                rec["cuid"], trials.get(rec["cuid"]), items, scenes.get(rec["cuid"])
+            )
     return {"total": len(rows), "items": page}
 
 
@@ -189,21 +213,29 @@ def clip_detail(cuid: str):
     if not raw:
         raise HTTPException(404, "unknown clip")
     trial = _trials().get(cuid)
+    scenes = _scenes().get(cuid) or []
     records = raw.get("narration_records") or []
     events = select_events(records, float(raw["clip_duration"]))
-    questions = [dict(q) for q in _clip_questions(cuid, trial)]
-    items = _review_items(_load_json(REVIEW_PATH, {}).get(cuid))
+    questions = [dict(q) for q in _clip_questions(cuid, trial, scenes)]
+    items = _reviews_for(cuid)
     for q in questions:
-        q["review"] = items.get(q["qid"]) or {}
+        qid = q.get("qid") or q.get("item_id")
+        rev = items.get(qid) or {}
+        q["review"] = rev
+        if rev.get("after"):
+            q.update(apply_edits(q, rev["after"]))
+            q["review"] = rev
     job = _jobs.get(cuid, {})
     return {
         "clip": {
             **_light(raw),
             "source_video": raw.get("source_video"),
             "narrations": raw.get("narration_records") or [],
+            "uncertain_intervals": raw.get("uncertain_intervals") or [],
         },
         "trial": trial,
         "events": events,
+        "scenes": scenes,
         "questions": questions,
         "review": {"items": items},
         "encoded": _stream_path(cuid).exists(),
@@ -260,7 +292,6 @@ def _synth_job(cuid: str) -> None:
         _jobs[cuid] = {"kind": "synth", "status": "running", "error": None}
     try:
         from synthesize_egotom_qa import synthesize_one
-        from egomind.io import append_jsonl
         from egomind.llm_client import pick_client
 
         client = pick_client()
@@ -296,8 +327,10 @@ def synthesize_clip(cuid: str):
 
 class ReviewIn(BaseModel):
     qid: str
-    verdict: str = Field(pattern="^(keep|drop|revise)$")
+    verdict: str = Field(pattern="^(keep|drop|revise|ambiguous)$")
     notes: str = ""
+    reviewer: str = "anonymous"
+    edits: dict[str, Any] | None = None
 
 
 @app.post("/api/clip/{cuid}/review")
@@ -305,19 +338,42 @@ def save_review(cuid: str, body: ReviewIn):
     cuid = unquote(cuid)
     if cuid not in _by_id:
         raise HTTPException(404, "unknown clip")
-    known = {q["qid"] for q in _clip_questions(cuid, _trials().get(cuid))}
+    known = {q.get("qid") or q.get("item_id") for q in _clip_questions(cuid, _trials().get(cuid), _scenes().get(cuid))}
     if body.qid not in known:
         raise HTTPException(400, "unknown question")
-    data = _load_json(REVIEW_PATH, {})
-    clip_rev = data.setdefault(cuid, {})
-    items = clip_rev.setdefault("items", {})
-    rec = {
-        "verdict": body.verdict,
-        "notes": body.notes,
-        "updated_at": _now(),
-    }
-    items[body.qid] = rec
-    write_json(REVIEW_PATH, data)
+    original = next(q for q in _clip_questions(cuid, _trials().get(cuid), _scenes().get(cuid)) if (q.get("qid") or q.get("item_id")) == body.qid)
+    after = apply_edits(original, body.edits) if body.edits else None
+    schema_ok = None
+    if after is not None:
+        qc = run_item_checks(after, float(_by_id[cuid]["clip_duration"]))
+        schema_ok = qc["auto_ok"]
+        after["auto_ok"] = qc["auto_ok"]
+        after["checks"] = qc["checks"]
+    rec = append_review(
+        {
+            "cuid": cuid,
+            "qid": body.qid,
+            "verdict": body.verdict,
+            "reviewer": body.reviewer or "anonymous",
+            "notes": body.notes,
+            "before": {
+                "question": original.get("question"),
+                "choices": original.get("choices"),
+                "answer_index": original.get("answer_index"),
+                "query_time": original.get("query_time", original.get("ask_time")),
+                "earliest_answerable_time": original.get(
+                    "earliest_answerable_time", original.get("earliest_answerable")
+                ),
+                "evidence_intervals": original.get("evidence_intervals"),
+                "valid_response_intervals": original.get("valid_response_intervals"),
+                "target_interval": original.get("target_interval"),
+            },
+            "after": after,
+            "updated_at": now_iso(),
+            "schema_ok": schema_ok,
+        },
+        REVIEW_PATH,
+    )
     return {"ok": True, "review": rec}
 
 

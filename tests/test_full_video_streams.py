@@ -27,6 +27,35 @@ def test_full_video_duration_gate() -> None:
     assert not ok3 and reason3 == "long_video"
 
 
+def test_config_thresholds_are_honored() -> None:
+    stats = clip_stats([{"narration_text": "#C C wipes the table"} for _ in range(80)])
+    ok, reason = passes_full_video_stream_filter(
+        600.0, stats, min_narrations_per_5min=100, max_narrations_per_5min=180
+    )
+    assert not ok and reason == "narration_sparse"
+    ok2, reason2 = passes_full_video_stream_filter(
+        600.0, stats, min_narrations_per_5min=10, max_narrations_per_5min=20
+    )
+    assert not ok2 and reason2 == "narration_dense"
+    cam = [{"narration_text": "#C C wipes the table"} for _ in range(50)]
+    cam += [{"narration_text": "#O O talks"} for _ in range(30)]
+    ok3, reason3 = passes_full_video_stream_filter(
+        600.0,
+        clip_stats(cam),
+        min_camera_ratio=0.80,
+        min_narrations_per_5min=20,
+        max_narrations_per_5min=80,
+    )
+    assert not ok3 and reason3 == "camera_ratio"
+    mixed = [{"narration_text": "#C C wipes the table"} for _ in range(130)]
+    mixed[0] = {"narration_text": "#C C looks #unsure"}
+    stats_u = clip_stats(mixed)
+    ok4, _ = passes_full_video_stream_filter(600.0, stats_u, reject_uncertain=False)
+    assert ok4
+    ok5, reason5 = passes_full_video_stream_filter(600.0, stats_u, reject_uncertain=True)
+    assert not ok5 and reason5 == "uncertain"
+
+
 def test_narration_bounds_scale() -> None:
     lo, hi = narration_density_bounds(600.0)
     assert lo == 120 and hi == 360
@@ -61,6 +90,7 @@ def test_iter_full_video_stream_shape() -> None:
 
 if __name__ == "__main__":
     test_full_video_duration_gate()
+    test_config_thresholds_are_honored()
     test_narration_bounds_scale()
     test_transition_window_scales()
     test_iter_full_video_stream_shape()

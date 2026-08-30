@@ -183,7 +183,7 @@ def main() -> None:
     if not todo:
         return
     client = pick_client()
-    print("122B connected")
+    print("labeler connected")
     for clip in todo:
         rec = synthesize_one(client, clip)
         append_jsonl(out, rec)

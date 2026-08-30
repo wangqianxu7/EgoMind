@@ -1,22 +1,25 @@
 \section{The \egomind Benchmark}
 \label{sec:benchmark}
 
-We first formalize the streaming intent problem, then describe how clips, questions, and timing labels are produced (Fig.~\ref{fig:pipeline}).
+We first formalize the streaming intent problem, then describe how streams, scenes, questions, and timing labels are produced (Fig.~\ref{fig:pipeline}).
 
 \subsection{Problem setup}
 \label{sec:setup}
 
 Let $C$ denote the camera wearer.
-A clip is a stream $V=\{v_t\}_{t=0}^{T}$ sampled at 2\,FPS from a five-minute Ego4D summary window~\cite{grauman2022ego4d}.
+A stream is $V=\{v_t\}_{t=0}^{T}$ sampled at 2\,FPS from a full 5--20 minute Ego4D recording~\cite{grauman2022ego4d}.
 Following the causal ToM template used by EgoToM~\cite{li2025egotom,gandhi2024tom}, behavior is generated as
 \begin{equation}
   (G,\,B_{t}) \;\rightarrow\; A_{t+},
   \label{eq:causal}
 \end{equation}
 where $G$ is a stable high-level goal, $B_t$ is $C$'s in-the-moment belief about object state or task progress, and $A_{t+}$ is a short plan of forthcoming physical actions.
-A benchmark item issues a multiple-choice question $q$ at time $t_{\mathrm{ask}}$ and associates $q$ with a set of \emph{relevant intervals} $\mathcal{R}_q \subseteq [0,T]$ in which a response is considered timely.
+A benchmark item issues a multiple-choice question $q$ at time $t_{\mathrm{query}}$ and associates $q$ with
+\emph{evidence intervals} (where to look),
+\emph{valid response intervals} $\mathcal{R}_q \subseteq [0,T]$ (when a COMMIT is timely),
+and, for predictive items, a future \emph{target interval}.
 
-At each $t \ge t_{\mathrm{ask}}$ the model outputs
+At each $t \ge t_{\mathrm{query}}$ the model outputs
 \begin{equation}
   a_t \in \{\mathrm{WAIT},\; \mathrm{COMMIT}(\hat{y})\},
   \label{eq:action}
@@ -24,11 +27,11 @@ At each $t \ge t_{\mathrm{ask}}$ the model outputs
 where $\hat{y}$ is a choice index.
 Timing is correct if the first $\mathrm{COMMIT}$ falls in $\mathcal{R}_q$; accuracy is measured conditional on that commit.
 Too-early commits ($t < t_{\mathrm{ready}}$) and wait-through-to-the-end are reported separately, following just-in-time streaming evaluation~\cite{zhang2025eyewo}.
-The stream $V$ is the \emph{full} summary window: future frames remain available after the query.
+The stream $V$ is the \emph{full} recording: future frames remain available after the query.
 Whether a model peeked at the outcome is diagnosed by $\mathcal{R}_q$, not by deleting those frames.
 
 Question $q$ belongs to one EgoTaskQA operation~\cite{jia2022egotaskqa} (Table~\ref{tab:types}):
-state estimation (descriptive), inverse inference of $G$ or $B_t$ (explanatory), forward prediction of $A_{t+}$ (predictive), or intervention on $B_t$ (counterfactual).
+state estimation (descriptive), inverse inference of $G$ or $B_t$ (explanatory), forward prediction of $A_{t+}$ (predictive), or intervention on a precondition (counterfactual).
 
 \begin{figure}[t]
 \centering
@@ -37,60 +40,54 @@ state estimation (descriptive), inverse inference of $G$ or $B_t$ (explanatory),
   box/.style={draw, rounded corners=2pt, align=center, inner sep=3.2pt, text width=0.94\linewidth},
   arr/.style={-{Latex}, thick}
 ]
-\node[box, fill=blue!5] (a) {\textbf{1.~Source clips}\\Ego4D \#summary windows ($\sim$5\,min), both narration passes\\filter: $\ge$300s, 60--180 lines, no uncertainty tags, $\ge$60\% \#C};
-\node[box, fill=orange!7, below=2.4mm of a] (b) {\textbf{2.~ToM synthesis} (EgoToM recipe)\\Stage 1 on the \emph{full} narration: transition, $G$, $A_{t+}$, $B_t$\\Stage 2 on the \emph{prefix}: hard negatives; belief--action pairs given $G$};
-\node[box, fill=green!7, below=2.4mm of b] (c) {\textbf{3.~Streaming protocol}\\Event-triggered D/E/P/C \quad$\cdot$\quad 2\,FPS\\$t_{\mathrm{ask}}$, $t_{\mathrm{ready}}$, $\mathcal{R}_q$, WAIT/COMMIT};
+\node[box, fill=blue!5] (a) {\textbf{1.~Source streams}\\Ego4D full videos (5--20\,min), both narration passes\\duration and density gates; local uncertain spans};
+\node[box, fill=orange!7, below=2.4mm of a] (b) {\textbf{2.~Scene discovery}\\VLM event timeline + intent timeline\\dimension-aware router (D 15\% / E 35\% / P 35\% / C 15\%)};
+\node[box, fill=green!7, below=2.4mm of b] (c) {\textbf{3.~QA, review, stream}\\independent $t_{\mathrm{query}}$ per type \quad$\cdot$\quad evidence / $\mathcal{R}_q$ / target\\human keep-only pack \quad$\cdot$\quad 2\,FPS WAIT/COMMIT};
 \draw[arr] (a) -- (b);
 \draw[arr] (b) -- (c);
 \end{tikzpicture}
 \caption{Construction of \egomind.
-ToM strings come from a causal generator; D/P also attach to narration events.
-The video is served as a stream with an explicit response window.}
+Scenes are labeled before questions are written.
+Each cognitive type chooses its own ask time; WAIT/COMMIT uses the valid-response window, not the evidence span.}
 \label{fig:pipeline}
 \end{figure}
 
-\subsection{Source clips}
+\subsection{Source streams}
 \label{sec:clips}
 
-We adopt EgoToM's clip definition~\cite{li2025egotom}.
-Each Ego4D \texttt{\#summary} span is the $\sim$5-minute window originally shown to human narrators.
-Both \texttt{narration\_pass\_1} and \texttt{narration\_pass\_2} are used, so the same recording can contribute two independently narrated sources.
+We use a full local Ego4D mp4 in $[5,20]$ minutes as one stream~\cite{grauman2022ego4d}.
+Both \texttt{narration\_pass\_1} and \texttt{narration\_pass\_2} are kept, so the same recording can contribute two independently narrated sources.
 
-A clip is retained only if it satisfies the density, diversity, and certainty criteria of~\cite{li2025egotom}:
-duration at least 300 seconds;
-between 60 and 180 narration lines in the window;
-no \texttt{\#unknown} or \texttt{\#unsure} tags;
-and at least 60\% of lines about $C$ (\texttt{\#C}).
-Applying these filters to Ego4D recordings available for construction yields 4{,}278 source clips (median duration 300\,s).
+A stream is retained if it satisfies duration bounds, a duration-scaled narration-density gate, and a camera-wearer ratio threshold.
+A single \texttt{\#unknown}/\texttt{\#unsure} line does not drop a long video; those timestamps become local uncertain spans that the scene router skips.
 
-\subsection{Question synthesis}
+\subsection{Scene discovery and question writing}
 \label{sec:synth}
 
-Ego4D records atomic actions, not mental states.
-As in EgoToM~\cite{li2025egotom}, we therefore run a structured, multi-stage generator that imposes Eq.~\eqref{eq:causal} on the narration list, using prompts aligned to that paper's appendix.
+Ego4D narrations record atomic actions, not mental states, and they can name events that are barely visible.
+We therefore recover a visual event timeline before writing questions.
 
-\paragraph{Stage 1: narration analysis.}
-Conditioned on the clip summary and the \emph{entire} timestamped narration, the generator identifies
-(1) a transition in the latter half of the clip (exact time and line),
-(2) $C$'s high-level goal $G$ after that point,
-(3) three key actions $A_{t+}$ at and after the transition, written as one plan, and
-(4) the belief $B_t$ that leads to those actions, about object state or task progress, without naming the actions.
-These four statements are the ground-truth choices.
+\paragraph{Event and intent timelines.}
+A VLM labels short windows centered on distinctive \#C narrations (EyeWO $\beta/\alpha$ width, 2\,FPS then at most eight frames) together with the in-window narrations, and emits structured events (actor, action, objects, spatial layout, state change, visibility, uncertainty).
+Overlapping windows are merged by temporal IoU and action similarity.
+An LLM then proposes Goal $\rightarrow$ Sub-goal $\rightarrow$ Immediate Intent links, each tied to at least one evidence interval and marked \texttt{observed}, \texttt{derived}, or \texttt{generated}.
 
-\paragraph{Stage 2: hard negatives.}
-EgoToM calls this stage ``counterfactual generation'': it produces \emph{distractors} for multiple choice, not intervention questions.
-The generator now sees only narrations \emph{up to} the transition.
-Three alternative goals are proposed with an open prompt.
-Alternative beliefs and next-action plans are proposed \emph{conditioned on the true} $G$, so negatives remain causally admissible.
-A follow-up rewrite strips adverbs and purpose clauses from action sentences so that distractors match Ego4D style.
+\paragraph{Scene router.}
+Each event is scored for the four cognitive types independently.
+Rules enforce visibility, spacing, and ``no peeking at the future''; a VLM judge may refine the scores but cannot override those constraints.
+A scene may enter more than one type, but it is not required to support all four.
+We target a 15/35/35/15 mix so explanatory and predictive items dominate.
 
-\paragraph{Automatic quality control.}
-We keep EgoToM's gates~\cite{li2025egotom}.
-The transition must lie between 2m30s and 4m30s.
-A ground-truth statement is dropped if it is more than $1.4\times$ longer than every distractor, or if every distractor is more than $1.4\times$ longer than the ground truth.
-Near-duplicate choices are removed.
-Collapsed alternative goals (tutorial, demonstration, class, competition, and related keywords) are discarded, after which goal items become three-way questions.
-A no-context LLM screen (three shuffles of the choice set) and EgoToM's human rubric provide additional quality control.
+\paragraph{Four generators.}
+Descriptive questions ask what is visible \emph{while} the action is on screen.
+Explanatory questions ask for $G$ or immediate intent after both a behavioral cue and a context/state cue are available, and are filtered by a text-only blind check.
+Predictive questions are issued strictly before a recorded target interval (\texttt{next\_atomic\_action} or \texttt{next\_goal\_step}).
+Counterfactual questions intervene on a clear precondition (missing object, failed setup, changed goal) and require an original state, intervention, updated intent, and replan.
+
+\paragraph{Automatic quality control and review.}
+Candidates must pass schema and range checks, unique (or explicitly acceptable) answers, length/style gates, single-frame locality for D, future-leakage checks for P, and near-duplicate filtering.
+Reviewers can edit the question, choices, and time intervals.
+Only items with $\texttt{auto\_ok}$ and a human \texttt{keep} enter the official pack.
 
 \subsection{Cognitive types}
 \label{sec:types}
@@ -102,69 +99,54 @@ A no-context LLM screen (three shuffles of the choice set) and EgoToM's human ru
 \toprule
 Type & Role & Instantiation \\
 \midrule
-D & State estimation & Distinctive \#C event, anywhere in the clip \\
-E & Inverse model & $G$ after post-transition evidence; $B_t$ at the ToM anchor \\
-P & Forward model & Next \#C action before it appears; plan-level $A_{t+}$ only if no atomic pair is nearby \\
-C & Intervention & Sparse $(\tilde B, \tilde A)$ pair from Stage 2, asked at the transition \\
+D & State estimation & Visible \#C action at $t_D$; short local evidence window \\
+E & Inverse model & Goal / intent after context + behavior evidence \\
+P & Forward model & Asked before a recorded target interval \\
+C & Intervention & Precondition change with a judged replan \\
 \bottomrule
 \end{tabular}
-\caption{EgoTaskQA operations~\cite{jia2022egotaskqa}.
-D/P are event-triggered from narrations.
-E/C additionally need EgoToM Stage~1/2.}
+\caption{EgoTaskQA operations~\cite{jia2022egotaskqa} on independently timed scenes.
+No single transition is required to generate all four types.}
 \label{tab:types}
 \end{table}
 
-Table~\ref{tab:types} records how EgoTaskQA types are bound to evidence in the stream.
-A question is emitted only when that operation is licensed by what is currently visible; the EgoToM transition is a ToM anchor, not the sole quiz time, and we do not pin five items to one timestamp.
-
 \paragraph{Descriptive.}
 ``What is $C$ doing at this moment?''
-The answer is a distinctive camera-wearer narration (generic walk/look/stand lines are dropped; events are spaced by $\ge$18\,s).
-Other in-clip event lines are distractors.
-This probes state estimation, not latent ToM, and can fire several times across the five-minute window.
+The answer is a distinctive camera-wearer action (generic walk/look/stand lines are dropped).
+The query is issued at the action, not several seconds earlier.
 
 \paragraph{Explanatory.}
-``What is $C$'s goal?'' uses $G$ and the filtered alternative goals, asked \emph{after} the transition once a few subsequent actions are on screen.
-``What does $C$ believe right now?'' uses $B_t$ and the three alternative beliefs, asked in a short window preceding the transition.
+``What is $C$'s goal?'' or ``Why is $C$ performing this action?''
+These items are the core of \egomind and require at least one behavior interval and one context/state interval.
 
 \paragraph{Predictive.}
-Atomic items ask ``What will $C$ most likely do next?'' from consecutive event lines; $\mathcal{R}_q$ ends \emph{before} the next action is fully visible, so a late commit can peek.
-A plan-level item on synthesized $A_{t+}$ is added only when no such atomic pair sits near the transition.
+``What will $C$ most likely do next?''
+$t_{\mathrm{query}}$ must precede the target interval; $\mathcal{R}_q$ closes before that action is fully visible, so a late commit can peek.
 
 \paragraph{Counterfactual.}
-Stage 2 already returns aligned pairs $(\tilde B, \tilde A)$ under the true $G$.
-We ask: \emph{If $C$ instead believed that $\tilde B$, what would $C$ most likely do next?}
-The paired $\tilde A$ is the answer; remaining action statements, including the factual $A_{t+}$, are distractors.
-This item is sparse and issued at the transition---only when a real belief fork exists.
+``If \emph{precondition} changed, what would $C$ most likely do next?''
+The item stores the original state, the intervention, the updated intent, and the replanned action.
 
 \subsection{Streaming protocol}
 \label{sec:stream}
 
-Each retained question becomes a single-query streaming item~\cite{zhang2025eyewo,chen2024videollmonline} on the full clip,
-encoded at 2\,FPS over $[t_{\mathrm{start}}, t_{\mathrm{end}}]$.
+Each retained question becomes a single-query streaming item~\cite{zhang2025eyewo,chen2024videollmonline} on the full stream, encoded at 2\,FPS.
 The dialogue template is
 \[
 \texttt{stream}\;\rightarrow\;\texttt{user}(q)\;\rightarrow\;\texttt{stream}\;\rightarrow\;\texttt{assistant}(y^\star).
 \]
-Frames before $t_{\mathrm{ask}}$ provide visual context.
-Frames on $[t_{\mathrm{ask}}, t_{\mathrm{ready}})$ supervise $\mathrm{WAIT}$.
-A $\mathrm{COMMIT}$ is timely only inside $\mathcal{R}_q$.
+Frames before $t_{\mathrm{query}}$ provide visual context.
+Frames on $[t_{\mathrm{query}}, t_{\mathrm{ready}})$ supervise $\mathrm{WAIT}$.
+A $\mathrm{COMMIT}$ is timely only inside $\mathcal{R}_q$, which is built from \emph{valid response intervals}, not from evidence spans.
 
-Relative to clip start, each type is timed to its own evidence:
-descriptive questions shortly before their \#C line;
-atomic predictive questions after the current event and with $\mathcal{R}_q$ closing before the next;
-goal questions after the transition, once new actions are visible;
-belief questions in a window preceding the ToM anchor;
-the intervention question at the transition.
 Because the future remains in $V$, a late commit can observe the outcome.
 The metric therefore penalizes commits outside $\mathcal{R}_q$: withholding those frames would hide the failure mode rather than measure it.
 
-Each item specifies clip identity, type and subtype, the choice set, $(t_{\mathrm{ask}}, t_{\mathrm{ready}}, \mathcal{R}_q)$, and the conversation above.
 Primary scores are timely-commit rate and accuracy given a timely commit, broken down by D/E/P/C and by ToM variable.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
 We presented \egomind, a streaming benchmark that asks models to infer a camera wearer's goals, beliefs, and next actions---and to commit only when the stream has made those inferences timely.
-The construction combines EgoToM's causal QA generator, EgoTaskQA's cognitive types, and an Eyes Wide Open response protocol on full Ego4D summary windows.
+Construction is scene-first: a VLM recovers events, a router assigns cognitive types, and only automatically checked, human-kept items enter the official pack.
 We hope this setting will drive work on egocentric assistants that not only recognize what is visible, but also reason about why it is happening and when it is appropriate to speak.

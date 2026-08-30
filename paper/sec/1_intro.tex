@@ -14,17 +14,16 @@ Frames arrive continuously; a question may be asked before the decisive evidence
 Existing streaming protocols (continue/respond, just-in-time silence) are typically evaluated on general proactive QA, not on a coherent Theory-of-Mind (ToM) triple of goal, belief, and action, and not on diagnostic cognitive operations such as counterfactual intervention~\cite{jia2022egotaskqa}.
 
 We introduce \egomind to close that gap.
-Each item is a five-minute egocentric stream paired with a multiple-choice question, a time at which the question is injected, and intervals in which a response is considered timely.
-Descriptive and atomic predictive questions attach to distinctive narration events across the clip.
-Explanatory and counterfactual items use EgoToM's multi-stage causal pipeline~\cite{li2025egotom} at a belief-change anchor.
+Each item is a 5--20 minute egocentric stream paired with a multiple-choice question, a query time, evidence intervals, and a separate valid-response window.
+A VLM first recovers an event timeline; a scene router then assigns each scene to the cognitive types it actually licenses, so the four question families do not share a single ToM transition.
 All four EgoTaskQA types~\cite{jia2022egotaskqa} share the same stream:
-descriptive (what is visible?), explanatory (what goal or belief produced the behavior?), predictive (what will $C$ do next?), and counterfactual (what would $C$ do if the belief were different?).
-The stream itself follows Eyes Wide Open~\cite{zhang2025eyewo}: 2\,FPS video, WAIT until evidence is ready, and COMMIT inside a relevant window.
+descriptive (what is visible?), explanatory (what goal or belief produced the behavior?), predictive (what will $C$ do next?), and counterfactual (what would $C$ do if a precondition changed?).
+The stream itself follows Eyes Wide Open~\cite{zhang2025eyewo}: 2\,FPS video, WAIT until evidence is ready, and COMMIT inside a valid-response window.
 
 Our contributions are:
 \begin{enumerate}
   \item A problem setting that jointly specifies \emph{what} intent variables to infer---goal, belief, and next action---and \emph{when} a streaming model may commit.
-  \item A construction pipeline that combines EgoToM-style QA synthesis, EgoTaskQA cognitive types, and an Eyes Wide Open streaming protocol, with relevant intervals defined on the full clip rather than by withholding future frames.
+  \item A construction pipeline that discovers scenes before writing questions, routes D/E/P/C independently, and separates evidence intervals from valid-response and future-target intervals.
   \item A diagnostic taxonomy in which ToM variables (goal/belief/action) and cognitive operations (see/explain/anticipate/intervene) live on the same clip, enabling analysis along both axes.
 \end{enumerate}
 
@@ -36,7 +35,7 @@ IntentQA formulates intent as a VideoQA problem whose difficulty comes from situ
 EgoTaskQA evaluates goal-oriented egocentric understanding with four question families---descriptive, predictive, explanatory, and counterfactual---targeting action effects, intents, and beliefs~\cite{jia2022egotaskqa}.
 EgoToM specializes the egocentric setting to first-order ToM, generating goal, belief, and next-action questions from a causal behavioral template on Ego4D~\cite{li2025egotom,grauman2022ego4d,gandhi2024tom}.
 Long-form diagnostic VideoQA such as EgoSchema stresses temporal extent rather than mental-state structure~\cite{mangalam2023egoschema}.
-\egomind inherits EgoToM's synthesis recipe and EgoTaskQA's type system, but places both on a \emph{stream} with a timed response protocol.
+\egomind inherits EgoTaskQA's type system and EgoToM's causal variables, but discovers scenes from video first and places the resulting questions on a \emph{stream} with a timed response protocol.
 
 \paragraph{Streaming and proactive egocentric assistants.}
 VideoLLM-online and Eyes Wide Open study online perception in which the model may remain silent until a response is justified~\cite{chen2024videollmonline,zhang2025eyewo}.

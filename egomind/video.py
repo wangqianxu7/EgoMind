@@ -85,5 +85,64 @@ def crop_segment(
             tmp.unlink(missing_ok=True)
 
 
+def extract_jpegs_at(
+    ffmpeg: str | Path,
+    src: Path,
+    times: list[float],
+    height: int = 336,
+) -> list[bytes]:
+    """Seek-extract one JPEG at each timestamp (seconds in src)."""
+    frames: list[bytes] = []
+    for t in times:
+        cmd = [
+            str(ffmpeg),
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-ss",
+            f"{float(t):.3f}",
+            "-i",
+            str(src),
+            "-frames:v",
+            "1",
+            "-vf",
+            f"scale=-2:{int(height)}",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "mjpeg",
+            "pipe:1",
+        ]
+        proc = subprocess.run(cmd, capture_output=True)
+        if proc.returncode != 0 or not proc.stdout:
+            continue
+        frames.append(proc.stdout)
+    return frames
+
+
+def extract_window_jpegs(
+    ffmpeg: str | Path,
+    src: Path,
+    start: float,
+    end: float,
+    n_frames: int | None = None,
+    height: int = 336,
+    sample_fps: float = 2.0,
+    max_frames: int = 8,
+    times: list[float] | None = None,
+) -> list[bytes]:
+    """2 FPS grid in [start, end), then EyeWO mid-bin downsample to max_frames."""
+    from egomind.windows import frame_sample_times
+
+    if times is None:
+        times = frame_sample_times(
+            start,
+            end,
+            sample_fps=sample_fps,
+            max_frames=int(n_frames or max_frames),
+        )
+    return extract_jpegs_at(ffmpeg, src, times, height=height)
+
+
 def video_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
     return cfg["video"]

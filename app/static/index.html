@@ -17,11 +17,23 @@
       border: 1px solid var(--line); border-radius: 6px; }
     button { cursor: pointer; padding: 6px 10px; }
     button.primary { background: var(--accent); color: #111; border: 0; font-weight: 650; }
-    .layout { display: grid; grid-template-columns: 280px 1fr 420px; height: 100vh; }
+    input, textarea { width: 100%; padding: 5px 8px; }
+    input[type="radio"], input[type="checkbox"] { width: auto; margin: 0; }
+    .layout { display: grid; grid-template-columns: 280px 1fr 440px; height: 100vh; }
     .side, .right, .main { min-height: 0; overflow: auto; }
     .side, .right { background: var(--panel); padding: 12px; }
     .side { border-right: 1px solid var(--line); }
-    .right { border-left: 1px solid var(--line); }
+    .right { border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+    .right > h2 { flex: 0 0 auto; }
+    .right #summary { flex: 0 0 auto; }
+    .right #tom { flex: 0 1 28%; min-height: 72px; max-height: 28vh; overflow: auto; }
+    .right #questions { flex: 1 1 auto; min-height: 260px; overflow: auto; }
+    .right .qa-hint { flex: 0 0 auto; }
+    .qa-queue { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+    .qa-queue button { width: 100%; text-align: left; padding: 7px 10px; background: #161a1f; }
+    .qa-queue button.on { border-color: var(--accent); background: #222831; }
+    .qa-queue .when { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 8px; }
+    .qa-queue .gap { color: var(--muted); font-size: 11px; float: right; }
     .main { padding: 12px 16px 24px; }
     h1 { font-size: 14px; margin: 0 0 8px; }
     h2 { font-size: 11px; margin: 14px 0 8px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
@@ -38,17 +50,23 @@
     .filters button { padding: 3px 8px; font-size: 12px; }
     .filters button.on { background: #2a3340; border-color: var(--accent); }
     video { width: 100%; max-height: 360px; background: #000; border-radius: 8px; }
-    .timeline { position: relative; height: 28px; margin: 8px 0 4px; background: #161a1f;
+    .timeline { position: relative; height: 42px; margin: 8px 0 4px; background: #161a1f;
       border: 1px solid var(--line); border-radius: 6px; }
-    .timeline .mark { position: absolute; top: 4px; width: 10px; height: 20px; border: 0;
+    .timeline .band { position: absolute; height: 6px; border-radius: 2px; opacity: .75; }
+    .timeline .band.evidence { top: 4px; background: #5c7cfa; }
+    .timeline .band.valid { top: 12px; background: #69db7c; }
+    .timeline .band.target { top: 20px; background: #fcc419; }
+    .timeline .mark { position: absolute; top: 18px; width: 10px; height: 20px; border: 0;
       border-radius: 2px; transform: translateX(-50%); padding: 0; z-index: 2; }
     .timeline .mark:hover, .timeline .mark.sel { outline: 2px solid #fff; z-index: 3; }
     .timeline .mark.descriptive { background: var(--d); }
     .timeline .mark.explanatory { background: var(--e); }
     .timeline .mark.predictive { background: var(--p); }
     .timeline .mark.counterfactual { background: var(--c); }
-    .timeline .head { position: absolute; top: 0; width: 2px; height: 28px; background: #fff;
+    .timeline .head { position: absolute; top: 0; width: 2px; height: 42px; background: #fff;
       transform: translateX(-50%); pointer-events: none; z-index: 1; }
+    .tl-legend { display: flex; gap: 12px; color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+    .tl-legend i { display: inline-block; width: 12px; height: 6px; border-radius: 2px; margin-right: 4px; }
     .tl-tip { position: fixed; z-index: 9999; max-width: 360px; padding: 8px 10px;
       background: #0d1117; border: 1px solid var(--line); border-radius: 8px;
       box-shadow: 0 8px 24px rgba(0,0,0,.45); pointer-events: none; display: none; }
@@ -57,28 +75,35 @@
     .tl-tip .a { color: var(--e); font-size: 12px; }
     .clock { display: flex; gap: 14px; margin: 8px 0; color: var(--muted); flex-wrap: wrap; }
     .clock b { color: var(--text); }
-    .nar { max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+    .nar { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
     .nar div { padding: 3px 8px; cursor: pointer; border-bottom: 1px solid #232830; }
     .nar div:hover { background: #262c34; }
     .nar .half { background: #1a2420; }
     .nar .evt { border-left: 3px solid var(--accent); }
-    .nar .active { outline: 1px solid var(--accent); }
-    .qa { margin-bottom: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+    .nar .uncertain { border-left: 3px solid var(--c); }
+    .qa { margin-bottom: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
     .qa.sel { border-color: var(--accent); background: #222831; }
     .qa.done { border-left: 3px solid var(--e); }
-    .qa .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
-    .choice { color: var(--muted); padding: 2px 0; }
-    .choice.gold { color: var(--e); }
+    .qa .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+    .qa textarea[data-f="question"] { min-height: 52px; margin-bottom: 10px; }
+    .choice { display: flex; gap: 8px; align-items: center; margin: 8px 0; width: 100%; }
+    .choice input[type="radio"] { flex: 0 0 16px; width: 16px; height: 16px; accent-color: var(--accent); }
+    .choice b { flex: 0 0 1.4em; color: var(--muted); }
+    .choice input[type="text"] { flex: 1 1 auto; width: auto; min-width: 0; }
     .pill { display: inline-block; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line);
       border-radius: 999px; color: var(--muted); margin-right: 4px; }
     .pill.v-keep { color: var(--e); border-color: var(--e); }
     .pill.v-drop { color: var(--c); border-color: var(--c); }
     .pill.v-revise { color: var(--p); border-color: var(--p); }
-    textarea.qnotes { width: 100%; min-height: 48px; padding: 6px 8px; margin: 6px 0; font-size: 12px; }
+    .pill.v-ambiguous { color: var(--accent); border-color: var(--accent); }
+    textarea.qnotes { width: 100%; min-height: 40px; padding: 6px 8px; margin: 6px 0; font-size: 12px; }
+    .times { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+    .times label { color: var(--muted); font-size: 11px; }
     .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
     .row.tight { margin: 4px 0 0; }
     .row.tight button { padding: 4px 8px; font-size: 12px; }
     .tom p { margin: 4px 0; }
+    .reviewer { width: 140px; padding: 4px 8px; }
   </style>
 </head>
 <body>
@@ -86,6 +111,9 @@
   <aside class="side">
     <h1>EgoMind 构建 review</h1>
     <p class="hint" id="meta"></p>
+    <div class="row tight">
+      <input class="reviewer" id="reviewer" placeholder="reviewer" value="anonymous" />
+    </div>
     <input class="search" id="q" placeholder="搜索 summary / cuid" />
     <div class="filters" id="filters">
       <button data-f="all" class="on">全部</button>
@@ -99,12 +127,19 @@
   <section class="main">
     <div id="title" class="hint">从左侧选一条 5–20 分钟整段 Ego4D stream。</div>
     <div class="row">
-      <button class="primary" id="btnEncode" type="button">编码 2FPS 预览</button>
+      <button type="button" id="btnRaw" class="on">原片</button>
+      <button type="button" id="btn2fps" class="primary">2FPS 预览</button>
+      <button id="btnEncode" type="button">编码 2FPS</button>
       <button id="btnSynth" type="button">合成这一条 G/B/A</button>
       <span class="hint" id="jobMsg"></span>
     </div>
     <video id="player" controls playsinline></video>
-    <div class="timeline" id="timeline" title="悬停看题目，点击跳转并高亮右侧"></div>
+    <div class="tl-legend">
+      <span><i style="background:#5c7cfa"></i>evidence</span>
+      <span><i style="background:#69db7c"></i>valid response</span>
+      <span><i style="background:#fcc419"></i>future target</span>
+    </div>
+    <div class="timeline" id="timeline" title="蓝=证据，绿=合法回答，黄=预测目标；竖条=提问时刻"></div>
     <div id="tlTip" class="tl-tip"></div>
     <div class="clock">
       <div>stream 内 <b id="tRel">—</b></div>
@@ -112,17 +147,17 @@
       <div>后半段起点 <b id="tHalf">—</b></div>
       <div>题目审核 <b id="qProg">—</b></div>
     </div>
-    <h2>旁白（绿底 = 后半段；ToM transition 应落在此之后）</h2>
+    <h2>旁白（绿底 = 后半段；红边 = uncertain）</h2>
     <div class="nar" id="nar"></div>
   </section>
   <aside class="right">
-    <h2>Clip / Stage 1 输入</h2>
+    <h2>Clip / 意图时间线</h2>
     <div id="summary"></div>
-    <h2>合成的 Goal / Belief / Action</h2>
-    <div class="tom" id="tom"><p class="hint">还没合成。可点「合成这一条」，或先看旁白是否像一条完整任务。</p></div>
-    <h2>逐题 review（D / E / P / C）</h2>
+    <h2 id="qaHead">可编辑 QA（D / E / P / C）</h2>
     <div id="questions"></div>
-    <p class="hint">j/k 换 clip，1–9 选第 n 题，空格播放。时间轴悬停预览，点击跳转。</p>
+    <p class="hint qa-hint">同一时刻只展开一题。下一题要等上一题的回答窗口结束。1–9 选题，空格播放。</p>
+    <h2>Goal / Belief / Action / Scenes</h2>
+    <div class="tom" id="tom"><p class="hint">还没有场景或 EgoToM 合成。</p></div>
   </aside>
 </div>
 <script>
@@ -145,7 +180,15 @@ function esc(s) {
 }
 
 function qById(qid) {
-  return clipQuestions.find(q => q.qid === qid);
+  return clipQuestions.find(q => (q.qid || q.item_id) === qid);
+}
+
+function queryTime(q) {
+  return q.query_time ?? q.ask_time ?? 0;
+}
+
+function readyTime(q) {
+  return q.earliest_answerable_time ?? q.earliest_answerable ?? queryTime(q);
 }
 
 function updateQProg() {
@@ -155,9 +198,14 @@ function updateQProg() {
 }
 
 function selectQuestion(qid, scroll = true) {
+  const changed = qid !== selectedQid;
   selectedQid = qid;
+  if (changed && clipQuestions.length && !window._renderingQs) renderQuestions(clipQuestions);
   document.querySelectorAll(".timeline .mark").forEach(el => {
     el.classList.toggle("sel", el.dataset.qid === qid);
+  });
+  document.querySelectorAll(".qa-queue button").forEach(el => {
+    el.classList.toggle("on", el.dataset.qid === qid);
   });
   document.querySelectorAll(".qa").forEach(el => {
     el.classList.toggle("sel", el.dataset.qid === qid);
@@ -168,11 +216,21 @@ function selectQuestion(qid, scroll = true) {
   }
 }
 
+function qAtTime(t) {
+  if (!clipQuestions.length) return null;
+  let cur = clipQuestions[0];
+  for (const q of clipQuestions) {
+    if (queryTime(q) <= t + 1e-6) cur = q;
+    else break;
+  }
+  return cur;
+}
+
 function showTip(q, x, y) {
   const tip = $("tlTip");
   if (!q) { tip.style.display = "none"; return; }
   const ans = q.choices && q.choices[q.answer_index] ? `${LETTERS[q.answer_index]}. ${q.choices[q.answer_index]}` : "";
-  tip.innerHTML = `<div class="t">${q.task_type}/${q.subtype} · ask ${fmt(q.ask_time)} · ready ${fmt(q.earliest_answerable)}</div>
+  tip.innerHTML = `<div class="t">${q.task_type}/${q.subtype} · query ${fmt(queryTime(q))} · ready ${fmt(readyTime(q))}</div>
     <div class="q">${esc(q.question)}</div>
     <div class="a">${esc(ans)}</div>`;
   tip.style.display = "block";
@@ -188,9 +246,21 @@ function showTip(q, x, y) {
 
 function hideTip() { $("tlTip").style.display = "none"; }
 
+function pct(t, dur) {
+  return Math.max(0, Math.min(100, (Number(t) / dur) * 100));
+}
+
+function bandHtml(kind, intervals, dur) {
+  return (intervals || []).map(([a, b]) => {
+    const left = pct(a, dur);
+    const width = Math.max(0.4, pct(b, dur) - left);
+    return `<div class="band ${kind}" style="left:${left}%;width:${width}%"></div>`;
+  }).join("");
+}
+
 async function loadMeta() {
   const m = await (await fetch("/api/meta")).json();
-  $("meta").textContent = `${m.n_clips} clips · 已合成 ${m.n_synth} · 已编码 ${m.n_encoded} · 已审 ${m.n_reviewed} 题`;
+  $("meta").textContent = `${m.n_clips} clips · 场景 ${m.n_scenes || 0} · QA ${m.n_qa || 0} · 已编码 ${m.n_encoded} · 已审 ${m.n_reviewed}`;
 }
 
 async function loadList() {
@@ -200,6 +270,7 @@ async function loadList() {
   $("pageHint").textContent = `${offset + 1}–${Math.min(offset + LIMIT, total)} / ${total}   n/p 翻页`;
   $("list").innerHTML = r.items.map((c, i) => {
     const marks = [
+      c.n_scenes ? `${c.n_scenes}景` : "",
       c.synthesized ? "合成" : "",
       c.encoded ? "2fps" : "",
       c.n_q ? `${c.n_q_reviewed || 0}/${c.n_q}题` : "",
@@ -228,10 +299,17 @@ function renderTimeline(qs, dur) {
     el.innerHTML = "";
     return;
   }
-  el.innerHTML = qs.map(q => {
-    const left = Math.max(0, Math.min(100, (q.ask_time / dur) * 100));
-    return `<button type="button" class="mark ${q.task_type}" style="left:${left}%"
-      data-qid="${esc(q.qid)}" data-t="${q.ask_time}"></button>`;
+  const q = selectedQid ? qById(selectedQid) : qs[0];
+  const bands = q ? [
+    bandHtml("evidence", q.evidence_intervals, dur),
+    bandHtml("valid", q.valid_response_intervals || q.relevant_intervals, dur),
+    bandHtml("target", q.target_interval ? [q.target_interval] : [], dur),
+  ].join("") : "";
+  el.innerHTML = bands + qs.map(item => {
+    const left = pct(queryTime(item), dur);
+    const qid = item.qid || item.item_id;
+    return `<button type="button" class="mark ${item.task_type}" style="left:${left}%"
+      data-qid="${esc(qid)}" data-t="${queryTime(item)}"></button>`;
   }).join("") + `<div class="head" id="tlHead" style="left:0"></div>`;
   el.querySelectorAll(".mark").forEach(btn => {
     btn.onmouseenter = (e) => showTip(qById(btn.dataset.qid), e.clientX, e.clientY);
@@ -240,27 +318,72 @@ function renderTimeline(qs, dur) {
     btn.onclick = () => {
       hideTip();
       selectQuestion(btn.dataset.qid, true);
+      renderTimeline(clipQuestions, window.clipDur);
       seekRel(Number(btn.dataset.t));
     };
   });
-  if (selectedQid && qs.some(q => q.qid === selectedQid)) {
+  if (selectedQid && qs.some(item => (item.qid || item.item_id) === selectedQid)) {
     selectQuestion(selectedQid, false);
   } else if (qs.length) {
-    selectQuestion(qs[0].qid, false);
+    selectQuestion(qs[0].qid || qs[0].item_id, false);
   }
 }
 
-async function saveQuestionReview(qid, verdict, notesEl) {
+function parseIntervals(text) {
+  const rows = [];
+  for (const part of String(text || "").split(",")) {
+    const m = part.trim().match(/(-?[\d.]+)\s*[-:]\s*(-?[\d.]+)/);
+    if (m) rows.push([Number(m[1]), Number(m[2])]);
+  }
+  return rows;
+}
+
+function fmtIntervals(rows) {
+  return (rows || []).map(([a, b]) => `${a}-${b}`).join(", ");
+}
+
+function collectEdits(qid) {
+  const card = document.querySelector(`.qa[data-qid="${CSS.escape(qid)}"]`);
+  if (!card) return null;
+  const choices = [...card.querySelectorAll(".choice input[type=text]")].map(el => el.value.trim());
+  const radio = card.querySelector("input[type=radio]:checked");
+  const target = card.querySelector("[data-f=target]").value.trim();
+  return {
+    question: card.querySelector("[data-f=question]").value.trim(),
+    choices,
+    answer_index: radio ? Number(radio.value) : 0,
+    query_time: Number(card.querySelector("[data-f=query]").value),
+    earliest_answerable_time: Number(card.querySelector("[data-f=ready]").value),
+    evidence_intervals: parseIntervals(card.querySelector("[data-f=evidence]").value),
+    valid_response_intervals: parseIntervals(card.querySelector("[data-f=valid]").value),
+    target_interval: target ? (parseIntervals(target)[0] || null) : null,
+  };
+}
+
+async function saveQuestionReview(qid, verdict) {
   if (!current) return false;
+  const card = document.querySelector(`.qa[data-qid="${CSS.escape(qid)}"]`);
+  const notes = card ? card.querySelector("textarea.qnotes") : null;
   const r = await fetch(`/api/clip/${encodeURIComponent(current)}/review`, {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ qid, verdict, notes: notesEl ? notesEl.value : "" }),
+    body: JSON.stringify({
+      qid,
+      verdict,
+      notes: notes ? notes.value : "",
+      reviewer: $("reviewer").value.trim() || "anonymous",
+      edits: collectEdits(qid),
+    }),
   });
   if (!r.ok) return false;
+  const body = await r.json();
   const q = qById(qid);
-  if (q) q.review = (await r.json()).review;
+  if (q) {
+    q.review = body.review;
+    if (body.review && body.review.after) Object.assign(q, body.review.after);
+  }
   renderQuestions(clipQuestions);
+  renderTimeline(clipQuestions, window.clipDur);
   updateQProg();
   loadMeta();
   loadList();
@@ -268,54 +391,92 @@ async function saveQuestionReview(qid, verdict, notesEl) {
 }
 
 function renderQuestions(qs) {
+  window._renderingQs = true;
   clipQuestions = qs || [];
   updateQProg();
+  const head = $("qaHead");
+  if (head) head.textContent = `当前一题（共 ${clipQuestions.length}，已拉开间隔）`;
   if (!clipQuestions.length) {
-    $("questions").innerHTML = `<p class="hint">没有足够的非 generic #C 事件时，这里会是空的。合成 Goal/Belief 之后才会出现 E/C。</p>`;
+    $("questions").innerHTML = `<p class="hint">没有候选题。先跑 mine_scene_candidates / generate_qa_candidates，或合成 EgoToM trial。</p>`;
+    window._renderingQs = false;
     return;
   }
-  $("questions").innerHTML = clipQuestions.map((q, idx) => {
+  if (!selectedQid || !qById(selectedQid)) selectedQid = clipQuestions[0].qid || clipQuestions[0].item_id;
+  const queue = `<div class="qa-queue">${clipQuestions.map((q, idx) => {
+    const qid = q.qid || q.item_id;
+    const nxt = clipQuestions[idx + 1];
+    const gap = nxt ? (queryTime(nxt) - queryTime(q)).toFixed(0) : "—";
+    return `<button type="button" data-qid="${esc(qid)}" class="${qid === selectedQid ? "on" : ""}">
+      <span class="when">${fmt(queryTime(q))}</span>
+      <span class="pill">${q.task_type}</span>
+      ${esc((q.question || "").slice(0, 42))}
+      <span class="gap">${nxt ? `+${gap}s` : "end"}</span>
+    </button>`;
+  }).join("")}</div>`;
+  $("questions").innerHTML = queue + clipQuestions.filter(q => (q.qid || q.item_id) === selectedQid).map((q, idx) => {
+    const qid = q.qid || q.item_id;
     const ch = (q.choices || []).map((c, i) =>
-      `<div class="choice ${i===q.answer_index?"gold":""}">${LETTERS[i]}. ${esc(c)}</div>`
+      `<label class="choice"><input type="radio" name="ans-${esc(qid)}" value="${i}" ${i===q.answer_index?"checked":""}/> <b>${LETTERS[i]}.</b> <input type="text" value="${esc(c)}" /></label>`
     ).join("");
     const draft = q.draft ? `<span class="pill">draft</span>` : "";
     const rev = q.review || {};
     const vcls = rev.verdict ? `v-${rev.verdict}` : "";
     const done = rev.verdict ? "done" : "";
-    const sel = q.qid === selectedQid ? "sel" : "";
-    return `<div class="qa ${done} ${sel}" data-qid="${esc(q.qid)}" data-idx="${idx}">
+    const sel = qid === selectedQid ? "sel" : "";
+    const intent = q.intent ? `<p class="hint">intent: ${esc(q.intent.goal || q.intent.immediate_intent || "")}</p>` : "";
+    const inter = q.intervention ? `<p class="hint">if ${esc(q.intervention.intervention)} → ${esc(q.intervention.replanned_action)}</p>` : "";
+    return `<div class="qa ${done} ${sel}" data-qid="${esc(qid)}" data-idx="${idx}">
       <div class="head">
         <span class="pill">${q.task_type}/${q.subtype}</span>
         ${draft}
-        <span class="hint">#${idx + 1} · ask ${fmt(q.ask_time)} · ready ${fmt(q.earliest_answerable)}</span>
+        ${q.auto_ok === false ? `<span class="pill v-drop">auto fail</span>` : ""}
         ${rev.verdict ? `<span class="pill ${vcls}">${rev.verdict}</span>` : ""}
       </div>
-      <div style="font-weight:650;margin-bottom:4px">${esc(q.question)}</div>
+      <textarea data-f="question">${esc(q.question)}</textarea>
       ${ch}
-      <textarea class="qnotes" data-qid="${esc(q.qid)}" placeholder="这道题有什么问题？">${esc(rev.notes || "")}</textarea>
+      ${intent}${inter}
+      <div class="times">
+        <label>query <input data-f="query" type="number" step="0.1" value="${queryTime(q)}" /></label>
+        <label>ready <input data-f="ready" type="number" step="0.1" value="${readyTime(q)}" /></label>
+        <label>evidence <input data-f="evidence" value="${esc(fmtIntervals(q.evidence_intervals))}" /></label>
+        <label>valid <input data-f="valid" value="${esc(fmtIntervals(q.valid_response_intervals || q.relevant_intervals))}" /></label>
+        <label>target <input data-f="target" value="${esc(q.target_interval ? `${q.target_interval[0]}-${q.target_interval[1]}` : "")}" /></label>
+      </div>
+      <textarea class="qnotes" placeholder="备注">${esc(rev.notes || "")}</textarea>
       <div class="row tight">
-        <button type="button" data-qid="${esc(q.qid)}" data-v="keep">keep</button>
-        <button type="button" data-qid="${esc(q.qid)}" data-v="revise">revise</button>
-        <button type="button" data-qid="${esc(q.qid)}" data-v="drop">drop</button>
+        <button type="button" data-qid="${esc(qid)}" data-v="keep">keep</button>
+        <button type="button" data-qid="${esc(qid)}" data-v="revise">revise</button>
+        <button type="button" data-qid="${esc(qid)}" data-v="drop">drop</button>
+        <button type="button" data-qid="${esc(qid)}" data-v="ambiguous">ambiguous</button>
       </div>
     </div>`;
   }).join("");
+  $("questions").querySelectorAll(".qa-queue button").forEach(btn => {
+    btn.onclick = () => {
+      selectedQid = btn.dataset.qid;
+      renderQuestions(clipQuestions);
+      renderTimeline(clipQuestions, window.clipDur);
+      const q = qById(selectedQid);
+      if (q) seekRel(queryTime(q));
+    };
+  });
   $("questions").querySelectorAll(".qa").forEach(card => {
     card.onclick = (e) => {
-      if (e.target.closest("button") || e.target.closest("textarea")) return;
+      if (e.target.closest("button") || e.target.closest("textarea") || e.target.closest("input")) return;
       selectQuestion(card.dataset.qid, false);
+      renderTimeline(clipQuestions, window.clipDur);
       const q = qById(card.dataset.qid);
-      if (q) seekRel(q.ask_time);
+      if (q) seekRel(queryTime(q));
     };
   });
   $("questions").querySelectorAll("button[data-v]").forEach(btn => {
     btn.onclick = async (e) => {
       e.stopPropagation();
-      const notes = $("questions").querySelector(`textarea[data-qid="${CSS.escape(btn.dataset.qid)}"]`);
-      const ok = await saveQuestionReview(btn.dataset.qid, btn.dataset.v, notes);
+      const ok = await saveQuestionReview(btn.dataset.qid, btn.dataset.v);
       if (!ok) btn.textContent = "失败";
     };
   });
+  window._renderingQs = false;
 }
 
 async function openClip(cuid) {
@@ -332,12 +493,13 @@ async function openClip(cuid) {
   window.clipDur = c.clip_duration;
   window.playEncoded = !!d.encoded;
   $("summary").innerHTML = `<p>${esc(c.summary_text)}</p>
-    <p class="hint">${fmt(c.clip_start_time)} → ${fmt(c.clip_end_time)} · ${fmt(c.clip_duration)} · ${c.source_video ? "本地 mp4" : "无视频"}</p>`;
+    <p class="hint">${fmt(c.clip_start_time)} → ${fmt(c.clip_end_time)} · ${fmt(c.clip_duration)} · ${c.source_video ? "本地 mp4" : "无视频"} · uncertain ${c.n_uncertain || 0}</p>`;
   const half = c.clip_duration / 2;
   const eventTs = new Set((d.events || []).map(e => Number(e.t).toFixed(1)));
   $("nar").innerHTML = (c.narrations || []).map(n => {
     const evt = eventTs.has(Number(n.t_rel).toFixed(1)) ? "evt" : "";
-    return `<div data-t="${n.t_rel}" class="${n.t_rel >= half ? "half" : ""} ${evt}"><b>${fmt(n.t_rel)}</b> ${esc(n.text)}</div>`;
+    const bad = n.uncertain || /#unknown|#unsure/i.test(n.text || "") ? "uncertain" : "";
+    return `<div data-t="${n.t_rel}" class="${n.t_rel >= half ? "half" : ""} ${evt} ${bad}"><b>${fmt(n.t_rel)}</b> ${esc(n.text)}</div>`;
   }).join("");
   $("nar").querySelectorAll("div").forEach(el => {
     el.onclick = () => seekRel(Number(el.dataset.t));
@@ -345,36 +507,73 @@ async function openClip(cuid) {
   renderQuestions(d.questions);
   renderTimeline(d.questions, c.clip_duration);
   const t = d.trial;
+  const scenes = d.scenes || [];
+  let tom = "";
   if (t && t.ok) {
-    $("tom").innerHTML = `
-      <p><span class="pill">transition</span> ${fmt(t.transition_rel_sec)} ${t.auto_ok ? '<span class="ok">auto_ok</span>' : '<span class="warn">auto 未过</span>'}</p>
+    tom += `<p><span class="pill">transition</span> ${fmt(t.transition_rel_sec)} ${t.auto_ok ? '<span class="ok">auto_ok</span>' : '<span class="warn">auto 未过</span>'}</p>
       <p><b>G</b> ${esc(t.gt_goal)}</p>
       <p><b>B</b> ${esc(t.gt_belief)}</p>
       <p><b>A</b> ${esc(t.gt_actions)}</p>`;
   } else if (t) {
-    $("tom").innerHTML = `<p class="warn">合成失败：${esc(t.stage || "unknown")}</p>`;
-  } else {
-    $("tom").innerHTML = `<p class="hint">还没合成。可点「合成这一条」。Stage 1 会读整段旁白；Stage 2 只用 transition 之前。</p>`;
+    tom += `<p class="warn">合成失败：${esc(t.stage || "unknown")}</p>`;
   }
+  if (scenes.length) {
+    const shown = [...scenes].sort((a, b) => {
+      const sa = ((a.events || [])[0] || {}).source === "vlm" ? 0 : 1;
+      const sb = ((b.events || [])[0] || {}).source === "vlm" ? 0 : 1;
+      return sa - sb || a.start - b.start;
+    }).slice(0, 12);
+    tom += `<p class="hint">${scenes.length} scenes · VLM 优先显示</p>`;
+    tom += shown.map(sc => {
+      const ev = (sc.events || [])[0] || {};
+      return `<p><span class="pill">${esc((sc.selected_types || []).join("/") || "none")}</span>
+        <span class="pill">${esc(ev.source || "")}</span>
+        ${fmt(sc.start)}–${fmt(sc.end)} ${esc(ev.action || sc.reason || "")}</p>`;
+    }).join("");
+  } else if (!t) {
+    tom += `<p class="hint">还没有场景候选。可先跑 mine_scene_candidates.py，或点「合成这一条」。</p>`;
+  }
+  $("tom").innerHTML = tom;
   $("jobMsg").textContent = d.job && d.job.status === "running" ? `${d.job.kind} 进行中…` : (d.job && d.job.status === "error" ? d.job.error : "");
+  window.hasRaw = !!c.source_video;
+  window.hasEncoded = !!d.encoded;
+  setVideoSource(window.videoMode || (d.encoded ? "2fps" : "raw"));
+  startPollIfNeeded(d);
+}
+
+function setVideoSource(mode) {
   const player = $("player");
+  const cuid = current;
+  window.videoMode = mode;
+  $("btnRaw").classList.toggle("on", mode === "raw");
+  $("btnRaw").classList.toggle("primary", mode === "raw");
+  $("btn2fps").classList.toggle("on", mode === "2fps");
+  $("btn2fps").classList.toggle("primary", mode === "2fps");
   player.onerror = () => {
-    $("jobMsg").textContent = "原片是 VP9，当前浏览器播不了，正在转 H.264 2fps…";
-    if (!d.encoded) job("encode");
+    if (mode === "raw" && window.hasEncoded) {
+      $("jobMsg").textContent = "原片浏览器播不了（常见是 VP9），已切回 2FPS H.264 预览。";
+      setVideoSource("2fps");
+    } else if (mode === "raw" && !window.hasEncoded) {
+      $("jobMsg").textContent = "原片浏览器播不了，正在转 H.264 2FPS…";
+      job("encode");
+    }
   };
-  if (d.encoded) {
+  if (mode === "2fps" && window.hasEncoded) {
+    window.playEncoded = true;
     player.src = "/media/" + encodeURIComponent(cuid);
-  } else if (c.source_video) {
+    $("jobMsg").textContent = "正在播 2FPS 预览流（评测用，H.264）。点「原片」可试原始 Ego4D。";
+  } else if (window.hasRaw) {
+    window.playEncoded = false;
     player.src = "/media/raw/" + encodeURIComponent(cuid);
     player.onloadedmetadata = () => {
       if (!window.playEncoded && window.clipStart) player.currentTime = window.clipStart;
     };
+    $("jobMsg").textContent = "正在播 Ego4D 原片。若黑屏，切回 2FPS。";
   } else {
     player.removeAttribute("src");
     player.load();
     $("jobMsg").textContent = "这条没有本地视频文件";
   }
-  startPollIfNeeded(d);
 }
 
 function startPollIfNeeded(d) {
@@ -399,6 +598,12 @@ $("player").addEventListener("timeupdate", () => {
   if (head && window.clipDur) {
     head.style.left = `${Math.max(0, Math.min(100, (rel / window.clipDur) * 100))}%`;
   }
+  const live = qAtTime(rel);
+  const liveId = live ? (live.qid || live.item_id) : null;
+  if (liveId && liveId !== selectedQid && !document.activeElement?.closest("#questions .qa")) {
+    selectQuestion(liveId, false);
+    renderTimeline(clipQuestions, window.clipDur);
+  }
 });
 
 async function job(kind) {
@@ -414,6 +619,11 @@ async function job(kind) {
 
 $("btnEncode").onclick = () => job("encode");
 $("btnSynth").onclick = () => job("synth");
+$("btnRaw").onclick = () => setVideoSource("raw");
+$("btn2fps").onclick = () => {
+  if (!window.hasEncoded) { job("encode"); return; }
+  setVideoSource("2fps");
+};
 $("q").addEventListener("input", () => { offset = 0; loadList(); });
 document.querySelectorAll("#filters button").forEach(b => {
   b.onclick = () => {
@@ -436,8 +646,9 @@ document.addEventListener("keydown", (e) => {
   const num = parseInt(e.key, 10);
   if (num >= 1 && num <= 9 && clipQuestions[num - 1]) {
     const q = clipQuestions[num - 1];
-    selectQuestion(q.qid, true);
-    seekRel(q.ask_time);
+    selectQuestion(q.qid || q.item_id, true);
+    renderTimeline(clipQuestions, window.clipDur);
+    seekRel(queryTime(q));
   }
 });
 loadMeta();

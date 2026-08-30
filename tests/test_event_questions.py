@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from egomind.questions import is_generic_action, questions_for_clip, select_events
+from egomind.questions import is_generic_action, questions_for_clip, select_events, space_stream_questions
 
 
 def _clip() -> dict:
@@ -108,8 +108,24 @@ def test_tom_only_at_transition() -> None:
     assert abs(cf["ask_time"] - 140.0) < 1e-6
 
 
+def test_stream_questions_do_not_overlap() -> None:
+    items = [
+        {"qid": "c", "task_type": "counterfactual", "source": "scene_router", "query_time": 15.5, "valid_response_intervals": [[15.5, 23.5]]},
+        {"qid": "e", "task_type": "explanatory", "source": "scene_router", "query_time": 17.0, "valid_response_intervals": [[17.0, 23.0]]},
+        {"qid": "p", "task_type": "predictive", "source": "narration_event", "query_time": 23.0, "valid_response_intervals": [[23.0, 34.0]]},
+        {"qid": "d", "task_type": "descriptive", "source": "narration_event", "query_time": 69.6, "valid_response_intervals": [[69.6, 74.6]]},
+    ]
+    kept = space_stream_questions(items, min_gap=30.0)
+    qts = [q["query_time"] for q in kept]
+    assert qts == sorted(qts)
+    assert all(b - a >= 30.0 - 1e-6 for a, b in zip(qts, qts[1:]))
+    assert "descriptive" in {q["task_type"] for q in kept}
+    assert len(kept) >= 2
+
+
 if __name__ == "__main__":
     test_generic_and_spacing()
     test_event_questions_without_trial()
     test_tom_only_at_transition()
+    test_stream_questions_do_not_overlap()
     print("test_event_questions OK")
